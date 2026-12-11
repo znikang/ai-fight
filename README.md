@@ -30,6 +30,12 @@ node server/server.mjs
 
 App 內建和 `server/server.mjs` 相同的區網伺服器：在 App 裡按「開房對戰」，對手用任何手機（Android 或 iPhone）的相機掃 QR code，就會在瀏覽器裡加入，不需要安裝 App。兩支手機要在同一個 Wi-Fi，或由房主開熱點讓對手連進來。
 
+## iOS App
+
+用 Xcode 打開 `ios/AiFight.xcodeproj`，在 Signing & Capabilities 選你的 Team，接上 iPhone 按 Run。第一次開房時 iOS 會詢問「區域網路」權限，要按允許，其他手機才連得進來。
+
+iOS App 和 Android App 一樣內建區網伺服器，iPhone 也能開房；對手一樣用瀏覽器掃 QR code 加入。注意 iOS 把 App 切到背景後會暫停伺服器，開房期間要讓 App 留在前景。
+
 ## 玩法
 
 - 六個部位（頭、軀幹、慣用手、非慣用手、左腿、右腿）各有完好、輕傷、重傷、殘廢四級。
@@ -49,12 +55,13 @@ App 內建和 `server/server.mjs` 相同的區網伺服器：在 App 裡按「�
 | `server/server.mjs` | 區網伺服器：提供網頁，並在房主與挑戰者之間轉送訊息 |
 | `android/` | Android App：全螢幕 WebView 加上內建伺服器（`GameServer.java`） |
 | `scripts/install-android.sh` | 下載最新 APK 並安裝到手機 |
+| `ios/` | iOS App：全螢幕 WKWebView 加上內建伺服器（`GameServer.swift`） |
 
 ## 連線方式
 
 - 房主的裝置負責計算整場戰鬥，每秒 30 次把雙方狀態和特效事件送給挑戰者。
 - 挑戰者只送出操作（移動、格擋、出招），畫面依房主送來的狀態顯示。
-- 伺服器不懂遊戲規則，只把一方的訊息原封不動轉給另一方。Android App 內建的伺服器做一樣的事；iOS App 尚未完成。
+- 伺服器不懂遊戲規則，只把一方的訊息原封不動轉給另一方。Android 與 iOS App 內建的伺服器做一樣的事，三個版本都用 `ios/Tests/smoke.mjs` 檢查行為一致。
 
 ## 素材與授權
 

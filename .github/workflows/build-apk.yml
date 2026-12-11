@@ -21,6 +21,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.11.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: LAN servers behave the same (Node and the app's Java server)
+        run: |
+          PORT=8091 node server/server.mjs &
+          mkdir -p /tmp/gs && javac -d /tmp/gs android/app/src/main/java/com/znikang/aifight/GameServer.java
+          java -cp /tmp/gs com.znikang.aifight.GameServer web 8092 &
+          sleep 3
+          node ios/Tests/smoke.mjs 8091
+          node ios/Tests/smoke.mjs 8092
       - name: Build debug APK
         working-directory: android
         run: gradle assembleDebug --stacktrace
