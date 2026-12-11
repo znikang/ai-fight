@@ -33,10 +33,17 @@ class MainActivity : Activity() {
     /** 網頁呼叫的入口（window.AndroidHost）。只有 App 自己的 WebView 有，從瀏覽器連進來的對手沒有。 */
     inner class Bridge {
         @JavascriptInterface fun startHotspot() { runOnUiThread { askHotspot() } }
+        @JavascriptInterface fun exitApp() { runOnUiThread { finish() } }
         @JavascriptInterface fun stopHotspot() { runOnUiThread { hotspot.stop(); lastHotspot = null } }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
+    // 返回鍵：對戰中或開房畫面先回主選單，已經在主選單才結束 App
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        web.evaluateJavascript("!!(window.onAppBack && window.onAppBack())") { handled -> if (handled != "true") finish() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

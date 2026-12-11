@@ -196,6 +196,7 @@
     <button id="mStyle"></button>
     <div class="pick"><button id="mMePrev">◀</button><span id="mMe"></span><button id="mMeNext">▶</button></div>
     <div class="pick"><button id="mFoePrev">◀</button><span id="mFoe"></span><button id="mFoeNext">▶</button></div>
+    <button id="mExit" hidden>離開遊戲</button>
     <p id="mNote"></p>
     <p style="font-size:11px;opacity:0.6">Sintel、Jay © Blender Studio（CC-BY）；其他寫實角色、動畫與武器取自 Mesh2Motion（CC0，作者 Quaternius、elbolilloduro、Kenney）；可愛角色 KayKit（CC0）</p>
   </div>
@@ -234,7 +235,7 @@
   <button id="bKick" class="tb">踢</button>
   <button id="bExec" class="tb">終結</button>
   <div id="sysBtns">
-    <button id="bLock">鎖定</button><button id="bNext">下一個</button><button id="bRest">休息</button><button id="bReset">重來</button><button id="bMoves">招式</button>
+    <button id="bLock">鎖定</button><button id="bNext">下一個</button><button id="bRest">休息</button><button id="bReset">重來</button><button id="bMoves">招式</button><button id="bQuit">離開</button>
   </div>
 </div>
 
@@ -1292,6 +1293,7 @@ window.addEventListener('keydown', e => {
     case 'KeyK': playerAttack('heavy'); break;
     case 'KeyC': playerAttack('kick'); break;
     case 'Space': actDodge(); break;
+    case 'Escape': if (!paused) leaveGame(); break;
     case 'KeyM': muted = !muted; say(muted ? '已靜音' : '音效開啟'); break;
     case 'KeyF': actExecute(); break;
     case 'Tab': actLock(); break;
@@ -1916,6 +1918,27 @@ $id('mSolo').addEventListener('click', () => { netClose(); backToSolo(); showMen
 $id('mHost').addEventListener('click', startHost);
 $id('mBack').addEventListener('click', () => { netClose(); stopHotspot(); resetHotspotUi(); backToSolo(); showMenu('main'); });
 $id('mRetry').addEventListener('click', startJoin);
+// ---- 離開：對戰中回主選單（連線對戰會斷線，房主的熱點一起關掉）----
+function leaveGame() {
+  const wasGuest = NET.mode === 'guest';
+  netClose(); stopHotspot(); resetHotspotUi(); backToSolo();
+  if (wasGuest) { showMenu('join'); $id('joinState').textContent = '已離開對戰。'; } else showMenu('main');
+}
+let quitArm = 0;
+$id('bQuit').addEventListener('click', () => {            // 按兩下才離開，避免打鬥中誤觸
+  const b = $id('bQuit');
+  if (performance.now() < quitArm) { quitArm = 0; b.textContent = '離開'; leaveGame(); return; }
+  quitArm = performance.now() + 2500; b.textContent = '確定離開？';
+  setTimeout(() => { if (quitArm && performance.now() >= quitArm) { quitArm = 0; b.textContent = '離開'; } }, 2600);
+});
+// App 的返回鍵：對戰中或開房畫面先回主選單，回傳 false 表示已經在主選單，交給 App 結束
+window.onAppBack = () => {
+  if (!paused) { leaveGame(); return true; }
+  if (!$id('menuMain').hidden) return false;
+  if (!$id('menuLobby').hidden) { $id('mBack').click(); return true; }
+  netClose(); backToSolo(); showMenu('main'); return true;
+};
+if (window.AndroidHost && window.AndroidHost.exitApp) { $id('mExit').hidden = false; $id('mExit').addEventListener('click', () => window.AndroidHost.exitApp()); }
 $id('mJoinSolo').addEventListener('click', () => { netClose(); backToSolo(); showMenu(null); });
 let last = performance.now(), running = true;
 function frame(now) {
