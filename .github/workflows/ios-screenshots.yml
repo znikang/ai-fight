@@ -24,31 +24,40 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
       - name: Screenshots
+        timeout-minutes: 20
         run: |
           APP=$(find ios/build -name AiFight.app -path '*iphonesimulator*' | head -1)
           mkdir -p shots
+          # macOS has no `timeout`; stop any simctl call that hangs
+          t() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV' "$s" "$@"; }
+          say() { echo "[$(date +%H:%M:%S)] $*"; }
           pick() { for n in "$@"; do if xcrun simctl list devices available | grep -q "    $n ("; then echo "$n"; return; fi; done; }
           PRO=$(pick "iPhone 18 Pro" "iPhone 17 Pro" "iPhone 16 Pro")
           MAX=$(pick "iPhone 18 Pro Max" "iPhone 17 Pro Max" "iPhone 16 Pro Max")
           for DEV in "$PRO" "$MAX"; do
             [ -n "$DEV" ] || continue
             TAG=$(echo "$DEV" | tr ' ' '-')
-            UDID=$(xcrun simctl list devices available | grep "    $DEV (" | tail -1 | grep -oE '[0-9A-F-]{36}')
-            echo "== $DEV $UDID"
-            xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
-            xcrun simctl install "$UDID" "$APP"
-            xcrun simctl launch "$UDID" com.znikang.aifight; sleep 45
-            xcrun simctl io "$UDID" screenshot "shots/$TAG-menu.png"
-            xcrun simctl terminate "$UDID" com.znikang.aifight
-            xcrun simctl launch "$UDID" com.znikang.aifight -shot fight; sleep 35
-            for i in 1 2 3 4 5 6; do xcrun simctl io "$UDID" screenshot "shots/$TAG-fight-$i.png"; sleep 3; done
-            xcrun simctl terminate "$UDID" com.znikang.aifight
-            xcrun simctl launch "$UDID" com.znikang.aifight -shot lobby; sleep 25
-            xcrun simctl io "$UDID" screenshot "shots/$TAG-lobby.png"
-            xcrun simctl shutdown "$UDID"
+            UDID=$(xcrun simctl list devices available | grep "    $DEV (" | tail -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
+            say "== $DEV $UDID"
+            xcrun simctl boot "$UDID" || true
+            t 300 xcrun simctl bootstatus "$UDID" -b || say "bootstatus gave up"
+            say booted
+            t 120 xcrun simctl install "$UDID" "$APP" || say "install failed"
+            say installed
+            shot() { t 60 xcrun simctl io "$UDID" screenshot "shots/$TAG-$1.png" || say "screenshot $1 failed"; }
+            launch() { t 60 xcrun simctl launch "$UDID" com.znikang.aifight "$@" || say "launch failed"; }
+            launch; sleep 45; shot menu
+            t 30 xcrun simctl terminate "$UDID" com.znikang.aifight || true
+            launch -shot fight; sleep 35
+            for i in 1 2 3 4 5 6; do shot "fight-$i"; sleep 3; done
+            t 30 xcrun simctl terminate "$UDID" com.znikang.aifight || true
+            launch -shot lobby; sleep 25; shot lobby
+            t 60 xcrun simctl shutdown "$UDID" || true
+            say "done $DEV"
           done
           ls -la shots
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ios-screenshots
           path: shots
