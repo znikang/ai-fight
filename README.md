@@ -50,7 +50,8 @@ iOS App 和 Android App 一樣內建區網伺服器，iPhone 也能開房；對�
 | 路徑 | 內容 |
 | --- | --- |
 | `web/` | 遊戲本體（Three.js）。`index.html` 是全部的遊戲程式，數值集中在開頭的 `CFG` |
-| `web/models.js` | 角色模型與動畫，以 base64 內嵌 |
+| `web/models.js` | 可愛風格的角色模型與動畫，以 base64 內嵌 |
+| `web/assets/real/` | 寫實風格的角色、動畫、劍與盾（`.glb`） |
 | `web/vendor/` | Three.js、QR code 產生器，隨專案附上，沒有網際網路也能玩 |
 | `server/server.mjs` | 區網伺服器：提供網頁，並在房主與挑戰者之間轉送訊息 |
 | `android/` | Android App：全螢幕 WebView 加上內建伺服器（`GameServer.java`） |
@@ -63,8 +64,19 @@ iOS App 和 Android App 一樣內建區網伺服器，iPhone 也能開房；對�
 - 挑戰者只送出操作（移動、格擋、出招），畫面依房主送來的狀態顯示。
 - 伺服器不懂遊戲規則，只把一方的訊息原封不動轉給另一方。Android 與 iOS App 內建的伺服器做一樣的事，三個版本都用 `ios/Tests/smoke.mjs` 檢查行為一致。
 
+## 角色風格
+
+主選單的「角色風格」可以切換，選擇會記在裝置上；對戰時挑戰者會自動跟著房主的風格。
+
+- **寫實**（預設）：房主是 Sintel，另一方是木頭人偶。模型原本是一整塊，載入時依骨架切成六個部位。
+- **可愛**：KayKit 的騎士與蠻族，模型本身就分成六個部位。
+
+要換別的角色，把同一套骨架的 `.glb` 放進 `web/assets/real/`，再改 `web/index.html` 裡 `STYLE_DEFS.real.models` 的檔名即可；動畫對應表也在同一處。
+
 ## 素材與授權
 
-- 角色模型與動畫：[KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0)，Kay Lousberg，CC0。
-- [Three.js](https://threejs.org/)，MIT。
+- 寫實角色 Sintel：© Blender Studio，[CC-BY](https://creativecommons.org/licenses/by/4.0/)。取自 [Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app) 重新綁定骨架的版本。
+- 人偶模型、動畫、劍與盾：[Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app)，CC0；其中部分人形動畫來自 Quaternius。
+- 可愛角色與動畫：[KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0)，Kay Lousberg，CC0。
+- [Three.js](https://threejs.org/)（含 meshopt 解碼器），MIT。
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)，MIT。

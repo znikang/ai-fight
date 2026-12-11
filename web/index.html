@@ -170,7 +170,9 @@
     <p>沒有血條：削弱部位、製造破綻，再一擊終結。</p>
     <button id="mSolo" class="primary">單人練習</button>
     <button id="mHost">開房對戰（1 對 1）</button>
+    <button id="mStyle"></button>
     <p id="mNote"></p>
+    <p style="font-size:11px;opacity:0.6">寫實角色 Sintel © Blender Studio（CC-BY）；動畫與武器取自 Mesh2Motion（CC0，部分動畫來自 Quaternius）；可愛角色 KayKit（CC0）</p>
   </div>
   <div id="menuLobby" hidden>
     <p>請對手連上同一個 Wi-Fi，用手機相機掃這個 QR code，或在瀏覽器輸入網址。</p>
@@ -205,6 +207,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // =====================================================================
 // 可調整數值：改這裡就能調整手感
@@ -212,7 +215,6 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 const CFG = {
   arenaR: 14,
   camLockOffset: 0.7,     // 鎖定時鏡頭繞到側後方的角度（弧度），讓自己不會擋住敵人
-  modelScale: 0.75,       // 角色模型縮放（原始模型約 2.4 單位高）
   stamina: {
     max: 100, light: 8, heavy: 18, dodge: 12, execute: 25,
     blockRatio: 0.5,        // 格擋消耗 = 對方攻擊威力 × 此值
@@ -476,29 +478,137 @@ function say(text, cls = '') {
 // ---------------------------------------------------------------------
 // 角色模型與動畫（KayKit Adventurers，CC0）
 // ---------------------------------------------------------------------
-const ASSETS = { clips: {}, limp: {} };
-// 各攻擊動畫中，武器揮到目標的時間點（佔整段動畫的比例）
-const IMPACT = { 'Unarmed_Melee_Attack_Kick': 0.38, 'Block_Attack': 0.4, '2H_Melee_Attack_Spin': 0.36, '1H_Melee_Attack_Chop': 0.58, '1H_Melee_Attack_Slice_Diagonal': 0.42, '1H_Melee_Attack_Slice_Horizontal': 0.25,
-  '1H_Melee_Attack_Stab': 0.35, 'Dualwield_Melee_Attack_Chop': 0.39 };
-const ARM_BONES = { armR: ['upperarmr', 'lowerarmr', 'wristr', 'handr'], armL: ['upperarml', 'lowerarml', 'wristl', 'handl'] };
-async function loadAssets() {
+// 兩種角色風格。動畫一律用「邏輯名稱」（slashA、block…），各風格對應到自己的動畫檔。
+//   impact：各攻擊動畫中，武器揮到目標的時間點（佔整段動畫的比例）
+const STYLE_DEFS = {
+  real: {
+    label: '寫實', scale: 1, runSpeed: 3.6, backSpeed: 1.5, legLean: 0.15,
+    models: { knight: 'assets/real/sintel.glb', barbarian: 'assets/real/mannequin.glb' },
+    props: { knight: { weapon: 'assets/real/sword_A.glb', shield: 'assets/real/shield_B.glb' },
+             barbarian: { weapon: 'assets/real/sword_C.glb', shield: 'assets/real/shield_A.glb' } },
+    animDir: 'assets/real/anim/',
+    bones: { slotR: 'hand_r', slotL: 'hand_l', head: 'head', torso: 'spine_03', armR: 'lowerarm_r', armL: 'lowerarm_l', legR: 'calf_r', legL: 'calf_l' },
+    armBones: { armR: ['upperarm_r', 'lowerarm_r', 'hand_r'], armL: ['upperarm_l', 'lowerarm_l', 'hand_l'] },
+    anims: { idle: 'idle-sword', idleUnarmed: 'one-hand-weapon-idle', run: 'jog', sprint: 'sprint', back: 'walk-backwards',
+      strafeL: 'strafe-left', strafeR: 'strafe-right', block: 'weapon-block', hitA: 'hit-chest', hitB: 'hit-head',
+      stagger: 'dizzy', exhausted: 'tired-kneeling', dying: 'tired-hunched', down: 'hit-knockback', deathA: 'death-b', deathB: 'death-c',
+      dodgeF: 'roll', dodgeB: 'dodge-back', dodgeL: 'dodge-left', dodgeR: 'dodge-right', cheer: 'victory',
+      slashA: 'sword-regular-a', slashB: 'sword-regular-b', chop: 'sword-regular-c', stab: 'dagger-stab', heavyChop: 'sword-attack',
+      spin: 'two-handed-horizontal-swing', dual: 'dual-wield-cross-slash', kick: 'kick-front', bash: 'shield-oneshot' },
+    impact: { slashA: 0.6, slashB: 0.92, chop: 0.42, stab: 0.34, heavyChop: 0.28, spin: 0.32, dual: 0.4, kick: 0.25, bash: 0.3 },
+    holdBlock: 0.5,            // 格擋：動畫播到一半就停住，維持舉盾
+    loopStagger: true, loopDying: true, exhaustRate: 1, exhaustLean: 0, downRate: 1,
+  },
+  cute: {
+    label: '可愛', scale: 0.75, runSpeed: 4.4, backSpeed: 2.2, legLean: 0.3,
+    native: { knight: { prefix: 'Knight', weapon: '1H_Sword', shield: 'Round_Shield', hat: 'Knight_Helmet' },
+              barbarian: { prefix: 'Barbarian', weapon: '1H_Axe', shield: 'Barbarian_Round_Shield', hat: 'Barbarian_Hat' } },
+    hide: ['1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Spike_Shield', '2H_Sword', '1H_Axe_Offhand', '2H_Axe', 'Mug'],
+    bones: { slotR: 'handslotr', slotL: 'handslotl', head: 'head', torso: 'chest', armR: 'lowerarmr', armL: 'lowerarml', legR: 'lowerlegr', legL: 'lowerlegl' },
+    armBones: { armR: ['upperarmr', 'lowerarmr', 'wristr', 'handr'], armL: ['upperarml', 'lowerarml', 'wristl', 'handl'] },
+    anims: { idle: 'Idle', idleUnarmed: 'Unarmed_Idle', run: 'Running_A', back: 'Walking_Backwards',
+      strafeL: 'Running_Strafe_Left', strafeR: 'Running_Strafe_Right', block: 'Blocking', blockHit: 'Block_Hit', hitA: 'Hit_A', hitB: 'Hit_B',
+      stagger: 'Hit_B', exhausted: 'Unarmed_Idle', dying: 'Sit_Floor_Down', down: 'Lie_Down', deathA: 'Death_A', deathB: 'Death_B',
+      dodgeF: 'Dodge_Forward', dodgeB: 'Dodge_Backward', dodgeL: 'Dodge_Left', dodgeR: 'Dodge_Right', cheer: 'Cheer',
+      slashA: '1H_Melee_Attack_Slice_Diagonal', slashB: '1H_Melee_Attack_Slice_Horizontal', chop: '1H_Melee_Attack_Chop',
+      stab: '1H_Melee_Attack_Stab', heavyChop: '1H_Melee_Attack_Chop', spin: '2H_Melee_Attack_Spin', dual: 'Dualwield_Melee_Attack_Chop',
+      kick: 'Unarmed_Melee_Attack_Kick', bash: 'Block_Attack' },
+    impact: { slashA: 0.42, slashB: 0.25, chop: 0.58, stab: 0.35, heavyChop: 0.58, spin: 0.36, dual: 0.39, kick: 0.38, bash: 0.4 },
+    holdBlock: 0, loopStagger: false, loopDying: false, exhaustRate: 2.6, exhaustLean: 0.5, downRate: 3,
+  },
+};
+let STYLE = 'real';
+try { const saved = localStorage.getItem('aifight.style'); if (saved && STYLE_DEFS[saved]) STYLE = saved; } catch (err) { /* 沒有儲存空間也沒關係 */ }
+const ASSETS = {};               // ASSETS[風格] = { models, props, clips, limp }
+
+// 寫實風格的模型是一整塊，依每個頂點主要跟著哪根骨頭，切成六個部位的網格（共用同一副骨架）
+function partOfBone(name) {
+  const side = /_r$/.test(name) ? 'R' : /_l$/.test(name) ? 'L' : '';
+  if (side && /^(upperarm|lowerarm|hand|index|middle|pinky|ring|thumb)/.test(name)) return 'arm' + side;
+  if (side && /^(thigh|calf|foot|ball)/.test(name)) return 'leg' + side;
+  if (/^head/.test(name)) return 'head';
+  return 'torso';
+}
+const comp = (attr, i, j) => (j === 0 ? attr.getX(i) : j === 1 ? attr.getY(i) : j === 2 ? attr.getZ(i) : attr.getW(i));
+function splitParts(root) {
+  const meshes = [];
+  root.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
+  meshes.forEach((mesh, n) => {
+    const g = mesh.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const bonePart = mesh.skeleton.bones.map(b => PART_KEYS.indexOf(partOfBone(b.name)));
+    const vcount = g.attributes.position.count, vpart = new Uint8Array(vcount);
+    for (let i = 0; i < vcount; i++) {
+      let best = 0, bw = -1;
+      for (let j = 0; j < 4; j++) { const w = comp(sw, i, j); if (w > bw) { bw = w; best = comp(si, i, j); } }
+      vpart[i] = bonePart[best];
+    }
+    const idx = g.index ? g.index.array : null, tcount = Math.floor((idx ? idx.length : vcount) / 3);
+    const lists = PART_KEYS.map(() => []);
+    for (let t = 0; t < tcount; t++) {
+      const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+      lists[vpart[b] === vpart[c] ? vpart[b] : vpart[a]].push(a, b, c);
+    }
+    PART_KEYS.forEach((key, pi) => {
+      if (!lists[pi].length) return;
+      const ng = new THREE.BufferGeometry();
+      for (const name in g.attributes) ng.setAttribute(name, g.attributes[name]);
+      ng.setIndex(lists[pi]);
+      const m = new THREE.SkinnedMesh(ng, mesh.material);
+      m.name = `PART_${key}_${n}`;
+      m.position.copy(mesh.position); m.quaternion.copy(mesh.quaternion); m.scale.copy(mesh.scale);
+      mesh.parent.add(m);
+      m.bind(mesh.skeleton, mesh.bindMatrix);
+    });
+    mesh.parent.remove(mesh);
+  });
+}
+function limpPose(def, idleClip) {             // 殘廢的手臂固定在待機姿勢
+  const out = {};
+  for (const name of [...def.armBones.armR, ...def.armBones.armL]) {
+    const tr = idleClip && idleClip.tracks.find(t => t.name === name + '.quaternion');
+    if (tr) out[name] = new THREE.Quaternion().fromArray(tr.values, 0);
+  }
+  return out;
+}
+async function loadCute() {                     // KayKit Adventurers：模型內嵌在 models.js
+  const def = STYLE_DEFS.cute;
   const toBuf = b64 => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
   const loader = new GLTFLoader();
   const parse = b64 => new Promise((res, rej) => loader.parse(toBuf(b64), '', res, rej));
   const k = await parse(window.MODELS.knight), b = await parse(window.MODELS.barbarian);
-  ASSETS.knight = k.scene; ASSETS.barbarian = b.scene;
+  const byName = {};
   for (const c of k.animations) {
-    if (c.name.startsWith('Dodge_')) {            // 閃避的位移由遊戲控制，移除動畫本身的水平位移
+    if (c.name.startsWith('Dodge_')) {          // 閃避的位移由遊戲控制，移除動畫本身的水平位移
       const tr = c.tracks.find(t => t.name === 'hips.position');
       if (tr) for (let i = 0; i < tr.values.length; i += 3) { tr.values[i] = tr.values[0]; tr.values[i + 2] = tr.values[2]; }
     }
-    ASSETS.clips[c.name] = c;
+    byName[c.name] = c;
   }
-  // 殘廢的手臂固定在待機姿勢
-  for (const name of [...ARM_BONES.armR, ...ARM_BONES.armL]) {
-    const tr = ASSETS.clips.Idle.tracks.find(t => t.name === name + '.quaternion');
-    if (tr) ASSETS.limp[name] = new THREE.Quaternion().fromArray(tr.values, 0);
+  const clips = {};
+  for (const key in def.anims) clips[key] = byName[def.anims[key]];
+  ASSETS.cute = { models: { knight: k.scene, barbarian: b.scene }, props: null, clips, limp: limpPose(def, clips.idle) };
+}
+async function loadReal() {                     // Sintel（Blender Studio）與 Mesh2Motion 的動畫、道具
+  const def = STYLE_DEFS.real;
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+  const models = {}, props = {}, clips = {}, files = {};
+  const jobs = [];
+  for (const kind in def.models) {
+    jobs.push(loader.loadAsync(def.models[kind]).then(g => { splitParts(g.scene); models[kind] = g.scene; }));
+    props[kind] = {};
+    for (const slot in def.props[kind]) jobs.push(loader.loadAsync(def.props[kind][slot]).then(g => { props[kind][slot] = g.scene; }));
   }
+  for (const file of new Set(Object.values(def.anims))) jobs.push(loader.loadAsync(def.animDir + file + '.glb').then(g => { files[file] = g.animations[0]; }));
+  await Promise.all(jobs);
+  for (const key in def.anims) clips[key] = files[def.anims[key]];
+  ASSETS.real = { models, props, clips, limp: limpPose(def, clips.idleUnarmed) };
+}
+async function loadAssets() {
+  const results = await Promise.allSettled([loadCute(), loadReal()]);
+  if (results[1].status === 'rejected') console.warn('寫實風格載入失敗', results[1].reason);
+  if (results[0].status === 'rejected') console.warn('可愛風格載入失敗', results[0].reason);
+  if (!ASSETS[STYLE]) STYLE = ASSETS.real ? 'real' : 'cute';
+  if (!ASSETS[STYLE]) throw new Error('角色模型載入失敗');
 }
 
 // ---------------------------------------------------------------------
@@ -513,34 +623,40 @@ class Fighter {
   constructor(isPlayer, kind = isPlayer ? 'knight' : 'barbarian', isAI = !isPlayer, idx = isPlayer ? 0 : 1) {
     this.isPlayer = isPlayer; this.kind = kind; this.isAI = isAI; this.idx = idx;
     this.label = '§' + idx;
-    const knight = kind === 'knight';
+    const S = STYLE_DEFS[STYLE], A = ASSETS[STYLE];
+    this.S = S; this.A = A; this.style = STYLE;
     this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
-    const P = knight ? 'Knight' : 'Barbarian';
-    const model = SkeletonUtils.clone(ASSETS[kind]);
-    model.scale.setScalar(CFG.modelScale); this.body.add(model); this.model = model;
+    const model = SkeletonUtils.clone(A.models[kind]);
+    model.scale.setScalar(S.scale); this.body.add(model); this.model = model;
     const get = n => model.getObjectByName(n);
-    for (const n of ['1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Spike_Shield', '2H_Sword', '1H_Axe_Offhand', '2H_Axe', 'Mug']) {
-      const o = get(n); if (o) o.visible = false;
+    for (const n of S.hide || []) { const o = get(n); if (o) o.visible = false; }
+    this.slotR = get(S.bones.slotR); this.slotL = get(S.bones.slotL);
+    this.partObjs = {};
+    for (const k of PART_KEYS) this.partObjs[k] = [];
+    if (S.native) {                    // 模型本身就分成六個部位，武器與盾也在模型裡
+      const N = S.native[kind];
+      this.weapon = get(N.weapon); this.shield = get(N.shield);
+      this.partObjs.head.push(get(N.prefix + '_Head'), get(N.hat));
+      this.partObjs.torso.push(get(N.prefix + '_Body'), get(N.prefix + '_Cape'));
+      this.partObjs.armR.push(get(N.prefix + '_ArmRight')); this.partObjs.armL.push(get(N.prefix + '_ArmLeft'));
+      this.partObjs.legR.push(get(N.prefix + '_LegRight')); this.partObjs.legL.push(get(N.prefix + '_LegLeft'));
+    } else {                           // 載入時切好的部位網格（PART_部位_編號），武器與盾另外掛在手上
+      model.traverse(o => { const m = /^PART_([a-zA-Z]+)_\d+$/.exec(o.name); if (m && this.partObjs[m[1]]) this.partObjs[m[1]].push(o); });
+      this.weapon = A.props[kind].weapon.clone(); this.slotR.add(this.weapon);
+      this.shield = A.props[kind].shield.clone(); this.slotL.add(this.shield);
     }
-    this.weapon = get(knight ? '1H_Sword' : '1H_Axe');
-    this.shield = get(knight ? 'Round_Shield' : 'Barbarian_Round_Shield');
-    this.slotR = get('handslotr'); this.slotL = get('handslotl');
-    // 模型本身就分成六個部位的網格，直接對應損傷部位
-    this.partObjs = {
-      head: [get(P + '_Head'), get(knight ? 'Knight_Helmet' : 'Barbarian_Hat')],
-      torso: [get(P + '_Body'), get(P + '_Cape')],
-      armR: [get(P + '_ArmRight')], armL: [get(P + '_ArmLeft')],
-      legR: [get(P + '_LegRight')], legL: [get(P + '_LegLeft')],
-    };
-    this.bones = { head: get('head'), torso: get('chest'), armR: get('lowerarmr'), armL: get('lowerarml'), legR: get('lowerlegr'), legL: get('lowerlegl') };
-    this.armBones = { armR: ARM_BONES.armR.map(get), armL: ARM_BONES.armL.map(get) };
+    const B = S.bones;
+    this.bones = { head: get(B.head), torso: get(B.torso), armR: get(B.armR), armL: get(B.armL), legR: get(B.legR), legL: get(B.legL) };
+    this.armBones = { armR: S.armBones.armR.map(get), armL: S.armBones.armL.map(get) };
     model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
     this.partMats = {};
     for (const k of PART_KEYS) {
       this.partObjs[k] = this.partObjs[k].filter(Boolean);
       this.partMats[k] = this.partObjs[k].map(o => { o.material = o.material.clone(); return { m: o.material, base: o.material.color.clone() }; });
     }
-    if (this.weapon) this.weapon.material = this.weapon.material.clone();
+    // 武器用自己的材質，敵人預備出招時才能單獨發紅光
+    this.weaponMat = null;
+    this.weapon.traverse(o => { if (o.isMesh) { if (!this.weaponMat) this.weaponMat = o.material.clone(); o.material = this.weaponMat; } });
     this.mixer = new THREE.AnimationMixer(model); this.cur = null; this.curName = '';
     this.moveX = 0; this.moveZ = 0;
     scene.add(this.root);
@@ -558,7 +674,7 @@ class Fighter {
     this.atk = null; this.moveAmt = 0; this.walkPhase = 0; this.dodgeDir = new THREE.Vector3();
     this.execTarget = null; this.execDone = false;
     this.sinceDodge = 9; this.dodgeAge = 9; this.dodgeBonus = 0; this.blockHit = 0; this.cheerT = 0; this.sprinting = false;
-    this.flinchAnim = 'Hit_A'; this.deathAnim = 'Death_A';
+    this.flinchAnim = 'hitA'; this.deathAnim = 'deathA';
     this.kb = new THREE.Vector3(); this.flash = {}; for (const k of PART_KEYS) this.flash[k] = 0;
     this.slotR.add(this.weapon); this.weapon.visible = true; if (this.shield) this.shield.visible = true;
   }
@@ -581,8 +697,8 @@ class Fighter {
   }
   distTo(o) { return Math.hypot(o.x - this.x, o.z - this.z); }
   setState(s, dur = 0) {
-    if (s === 'flinch') this.flinchAnim = Math.random() < 0.5 ? 'Hit_A' : 'Hit_B';
-    if (s === 'dead') this.deathAnim = Math.random() < 0.5 ? 'Death_A' : 'Death_B';
+    if (s === 'flinch') this.flinchAnim = Math.random() < 0.5 ? 'hitA' : 'hitB';
+    if (s === 'dead') this.deathAnim = Math.random() < 0.5 ? 'deathA' : 'deathB';
     this.state = s; this.stateT = 0; this.stateDur = dur; if (s !== 'attack') this.atk = null;
   }
   spend(a) {
@@ -618,23 +734,23 @@ class Fighter {
     const low = this.stamina < this.staCap * S.lowRatio;
     let wind = A.windup, power = A.power, anim, tag = '', range = A.range || AT.range, arc = AT.arcDeg;
     let lunge = type === 'heavy' ? AT.lungeHeavy : AT.lungeLight;
-    if (type === 'kick') anim = 'Unarmed_Melee_Attack_Kick';
-    else if (type === 'bash') anim = 'Block_Attack';
+    if (type === 'kick') anim = 'kick';
+    else if (type === 'bash') anim = 'bash';
     else {
       if (isLeg(part)) wind *= AT.legWindupMul;
       const armKey = this.offhand ? 'armL' : 'armR';
       if (this.parts[armKey].level === 2) { wind *= F.armSlow; power *= F.armWeak; }
-      if (this.offhand) { wind *= F.offhandSlow; power *= F.offhandWeak; anim = 'Dualwield_Melee_Attack_Chop'; }
+      if (this.offhand) { wind *= F.offhandSlow; power *= F.offhandWeak; anim = 'dual'; }
       else if (type === 'light') {
         const c = this.combo % 3;
-        if (opt.dash) { anim = '1H_Melee_Attack_Stab'; power *= AT.dashMul; wind *= 1.15; lunge = 9; range += 0.3; tag = '衝刺突刺'; }
-        else if (this.sinceDodge < 0.3 || this.dodgeBonus > 0) { this.dodgeBonus = 0; anim = '1H_Melee_Attack_Slice_Horizontal'; wind *= AT.dodgeAtkWind; tag = '閃身斬'; }
+        if (opt.dash) { anim = 'stab'; power *= AT.dashMul; wind *= 1.15; lunge = 9; range += 0.3; tag = '衝刺突刺'; }
+        else if (this.sinceDodge < 0.3 || this.dodgeBonus > 0) { this.dodgeBonus = 0; anim = 'slashB'; wind *= AT.dodgeAtkWind; tag = '閃身斬'; }
         else {
-          anim = ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Chop'][c];
+          anim = ['slashA', 'slashB', 'chop'][c];
           if (c === 2) { power *= AT.finisherMul; tag = '連段終結'; }
         }
-      } else if (this.combo >= 2) { anim = '2H_Melee_Attack_Spin'; power *= AT.spinMul; arc = 180; range += 0.3; tag = '迴旋斬'; }
-      else anim = part === 'head' ? '1H_Melee_Attack_Chop' : '1H_Melee_Attack_Stab';
+      } else if (this.combo >= 2) { anim = 'spin'; power *= AT.spinMul; arc = 180; range += 0.3; tag = '迴旋斬'; }
+      else anim = part === 'head' ? 'heavyChop' : 'stab';
     }
     if (low) { wind *= F.lowSlow; power *= F.lowWeak; }
     if (this.isAI) wind *= CFG.ai.windupMul;
@@ -650,7 +766,7 @@ class Fighter {
   upgradeHeavy() {
     const a = this.atk; if (this.state !== 'attack' || !a || a.type !== 'light' || a.hitDone) return;
     const L = CFG.attack.light, H = CFG.attack.heavy;
-    if (!this.offhand) a.anim = a.part === 'head' ? '1H_Melee_Attack_Chop' : '1H_Melee_Attack_Stab';
+    if (!this.offhand) a.anim = a.part === 'head' ? 'heavyChop' : 'stab';
     a.lunge = CFG.attack.lungeHeavy;
     a.type = 'heavy'; a.wind *= H.windup / L.windup; a.power *= H.power / L.power; a.recover = H.recover;
     this.spend(CFG.stamina.heavy - CFG.stamina.light);
@@ -759,6 +875,7 @@ class Fighter {
     this.severVisual(part);
   }
   severVisual(part) {
+    this.root.updateMatrixWorld(true);          // 骨架的世界座標要是最新的，斷肢才會出現在正確位置
     for (const o of this.partObjs[part]) {
       const d = this.bake(o);
       d.castShadow = true; scene.add(d);
@@ -777,30 +894,36 @@ class Fighter {
       return d;
     }
     o.skeleton.update();
-    const src = o.geometry, pos = src.attributes.position, n = pos.count;
-    const arr = new Float32Array(n * 3), v = new THREE.Vector3(), c = new THREE.Vector3();
+    const src = o.geometry, pos = src.attributes.position, uv = src.attributes.uv, index = src.index;
+    const n = index ? index.count : pos.count;
+    const arr = new Float32Array(n * 3), uvs = uv ? new Float32Array(n * 2) : null;
+    const v = new THREE.Vector3(), c = new THREE.Vector3(), done = new Map();
     for (let i = 0; i < n; i++) {
-      v.fromBufferAttribute(pos, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld);
-      arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; c.add(v);
+      const vi = index ? index.getX(i) : i;
+      let p = done.get(vi);
+      if (!p) { v.fromBufferAttribute(pos, vi); o.applyBoneTransform(vi, v); v.applyMatrix4(o.matrixWorld); p = [v.x, v.y, v.z]; done.set(vi, p); }
+      arr[i * 3] = p[0]; arr[i * 3 + 1] = p[1]; arr[i * 3 + 2] = p[2];
+      c.x += p[0]; c.y += p[1]; c.z += p[2];
+      if (uvs) { uvs[i * 2] = uv.getX(vi); uvs[i * 2 + 1] = uv.getY(vi); }
     }
-    c.divideScalar(n);
+    c.divideScalar(Math.max(1, n));
     for (let i = 0; i < n; i++) { arr[i * 3] -= c.x; arr[i * 3 + 1] -= c.y; arr[i * 3 + 2] -= c.z; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    if (src.attributes.uv) g.setAttribute('uv', src.attributes.uv);
-    if (src.index) g.setIndex(src.index);
+    if (uvs) g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     g.computeVertexNormals();
+    mat.side = THREE.DoubleSide;
     const d = new THREE.Mesh(g, mat); d.position.copy(c);
     return d;
   }
   partPos(part) { return this.bones[part].getWorldPosition(tmpV); }
   // 姿勢與外觀
-  play(name, loop = true, fade = 0.15) {
-    if (this.curName === name) return this.cur;
-    const a = this.mixer.clipAction(ASSETS.clips[name]);
+  play(key, loop = true, fade = 0.15) {
+    if (this.curName === key) return this.cur;
+    const a = this.mixer.clipAction(this.A.clips[key] || this.A.clips.idle);
     a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.timeScale = 1;
-    if (this.cur) a.crossFadeFrom(this.cur, fade, false);
-    a.play(); this.cur = a; this.curName = name;
+    if (this.cur && this.cur !== a) a.crossFadeFrom(this.cur, fade, false);
+    a.play(); this.cur = a; this.curName = key;
     return a;
   }
   // 依移動方向（相對於面向）選動畫：前、後、左、右
@@ -810,47 +933,56 @@ class Fighter {
     return r > 0 ? names[3] : names[2];
   }
   pose(dt) {
-    const k = 1 - Math.exp(-dt * 14), t = performance.now() / 1000;
+    const k = 1 - Math.exp(-dt * 14), t = performance.now() / 1000, S = this.S, C = this.A.clips;
     let lean = 0, sway = 0, drop = 0, a;
-    const drive = (name, time, fade = 0.08) => { a = this.play(name, false, fade); a.timeScale = 0; a.time = Math.min(time, a.getClip().duration * 0.985); };
+    const dur = key => (C[key] || C.idle).duration;
+    const drive = (key, time, fade = 0.08) => { a = this.play(key, false, fade); a.timeScale = 0; a.time = Math.min(time, a.getClip().duration * 0.985); };
+    const strike = (key, tNow, wind, recover) => {          // 預備動作對到出手時間，命中點對到動畫的 impact
+      const D = dur(key), f = S.impact[key] || 0.4;
+      drive(key, tNow < wind ? tNow / wind * f * D : f * D + (tNow - wind) / recover * (1 - f) * D);
+    };
     switch (this.state) {
       case 'attack': {
         const A = this.atk;
-        const name = A.anim;
-        const D = ASSETS.clips[name].duration, f = IMPACT[name];
-        drive(name, this.stateT < A.wind ? this.stateT / A.wind * f * D : f * D + (this.stateT - A.wind) / A.recover * (1 - f) * D);
-        if (isLeg(A.part) && !A.special) lean = 0.3;
+        strike(A.anim, this.stateT, A.wind, A.recover);
+        if (isLeg(A.part) && !A.special) lean = S.legLean;
         break;
       }
-      case 'execute': {
-        const name = this.offhand ? 'Dualwield_Melee_Attack_Chop' : '1H_Melee_Attack_Chop';
-        const D = ASSETS.clips[name].duration, f = IMPACT[name];
-        drive(name, this.stateT < 0.75 ? this.stateT / 0.75 * f * D : f * D + (this.stateT - 0.75) / 0.45 * (1 - f) * D);
-        if (this.stateT >= 0.75) lean = 0.25;
+      case 'execute':
+        strike(this.offhand ? 'dual' : 'heavyChop', this.stateT, 0.75, 0.45);
+        if (this.stateT >= 0.75) lean = 0.2;
         break;
-      }
       case 'block':
-        if (this.blockHit > 0) { this.blockHit -= dt; drive('Block_Hit', (0.3 - this.blockHit) / 0.3 * ASSETS.clips.Block_Hit.duration * 0.5, 0.04); }
-        else this.play('Blocking', true, 0.1);
+        if (this.blockHit > 0) this.blockHit -= dt;
+        if (this.blockHit > 0 && C.blockHit) drive('blockHit', (0.3 - this.blockHit) / 0.3 * dur('blockHit') * 0.5, 0.04);
+        else if (S.holdBlock) drive('block', Math.min(1, this.stateT / 0.14) * dur('block') * S.holdBlock, 0.06);
+        else this.play('block', true, 0.1);
         break;
-      case 'flinch': drive(this.flinchAnim, Math.min(1, this.stateT / this.stateDur) * ASSETS.clips[this.flinchAnim].duration, 0.05); break;
-      case 'stagger': drive('Hit_B', Math.min(1, this.stateT / this.stateDur) * ASSETS.clips.Hit_B.duration); sway = Math.sin(t * 9) * 0.1; break;
-      case 'exhausted': a = this.play('Unarmed_Idle'); a.timeScale = 2.6; lean = 0.5; drop = -0.05; break;
+      case 'flinch': drive(this.flinchAnim, Math.min(1, this.stateT / this.stateDur) * dur(this.flinchAnim), 0.05); break;
+      case 'stagger':
+        if (S.loopStagger) this.play('stagger', true, 0.1);
+        else { drive('stagger', Math.min(1, this.stateT / this.stateDur) * dur('stagger')); sway = Math.sin(t * 9) * 0.1; }
+        break;
+      case 'exhausted': a = this.play('exhausted', true, 0.15); a.timeScale = S.exhaustRate; lean = S.exhaustLean; if (lean) drop = -0.05; break;
       case 'dodge': {
-        const name = this.dirClip(this.dodgeDir.x, this.dodgeDir.z, ['Dodge_Forward', 'Dodge_Backward', 'Dodge_Left', 'Dodge_Right']);
-        drive(name, Math.min(1, this.stateT / this.stateDur) * ASSETS.clips[name].duration, 0.05);
+        const key = this.dirClip(this.dodgeDir.x, this.dodgeDir.z, ['dodgeF', 'dodgeB', 'dodgeL', 'dodgeR']);
+        drive(key, Math.min(1, this.stateT / this.stateDur) * dur(key), 0.05);
         break;
       }
-      case 'down': a = this.play('Lie_Down', false, 0.12); a.timeScale = 3; break;
-      case 'dying': a = this.play('Sit_Floor_Down', false, 0.15); a.timeScale = 1.4; sway = Math.sin(t * 2.5) * 0.04; break;
+      case 'down': a = this.play('down', false, 0.12); a.timeScale = S.downRate; break;
+      case 'dying':
+        if (S.loopDying) this.play('dying', true, 0.2);
+        else { a = this.play('dying', false, 0.15); a.timeScale = 1.4; sway = Math.sin(t * 2.5) * 0.04; }
+        break;
       case 'dead': this.play(this.deathAnim, false, 0.15); break;
       default:
         if (this.moveAmt > 0.2) {
-          const name = this.dirClip(this.moveX, this.moveZ, ['Running_A', 'Walking_Backwards', 'Running_Strafe_Left', 'Running_Strafe_Right']);
-          a = this.play(name); a.timeScale = clamp(this.moveAmt / (name === 'Walking_Backwards' ? 2.2 : 4.4), 0.45, 1.6);
-        } else if (this.cheerT > 0) { this.cheerT -= dt; this.play('Cheer', true, 0.2); }
+          const key = this.dirClip(this.moveX, this.moveZ, [this.sprinting && C.sprint ? 'sprint' : 'run', 'back', 'strafeL', 'strafeR']);
+          const ref = key === 'back' ? S.backSpeed : key === 'sprint' ? S.runSpeed * 1.7 : S.runSpeed;
+          a = this.play(key); a.timeScale = clamp(this.moveAmt / ref, 0.45, 1.6);
+        } else if (this.cheerT > 0) { this.cheerT -= dt; this.play('cheer', true, 0.2); }
         else {
-          a = this.play(this.hasWeapon ? 'Idle' : 'Unarmed_Idle');
+          a = this.play(this.hasWeapon ? 'idle' : 'idleUnarmed');
           const low = this.stamina < this.staCap * CFG.stamina.lowRatio;
           a.timeScale = low ? 2.2 : 1; if (low) lean = 0.15;   // 喘氣
         }
@@ -859,7 +991,7 @@ class Fighter {
     // 殘廢但沒斷的手臂：固定在下垂的待機姿勢
     for (const key of ['armR', 'armL']) {
       if (this.parts[key].level < 3 || this.dead) continue;
-      for (const b of this.armBones[key]) { const q = b && ASSETS.limp[b.name]; if (q) b.quaternion.copy(q); }
+      for (const b of this.armBones[key]) { const q = b && this.A.limp[b.name]; if (q) b.quaternion.copy(q); }
     }
     this.body.rotation.x = lerp(this.body.rotation.x, lean, k);
     this.body.rotation.z = lerp(this.body.rotation.z, sway, k);
@@ -1421,7 +1553,7 @@ function applyGlow(raw) {
     for (const pm of f.partMats[k]) pm.m.emissive.setRGB(w + aim, w + aim * 0.85, w);
   }
   // 敵人預備出招時武器發紅光
-  const ea = enemy.atk, wm = enemy.weapon && enemy.weapon.material;
+  const ea = enemy.atk, wm = enemy.weaponMat;
   if (wm) { const g = !enemy.dead && enemy.state === 'attack' && ea && !ea.hitDone ? clamp(enemy.stateT / ea.wind, 0, 1) : 0; wm.emissive.setRGB(g * 1.2, g * 0.15, g * 0.05); }
   if (hurt > 0) hurt = Math.max(0, hurt - raw * 1.6);
   hurtEl.style.opacity = hurt;
@@ -1476,7 +1608,7 @@ function hostTick(raw) {
   NET.acc += raw;
   if (NET.acc < 1 / 30) return;
   NET.acc = 0;
-  NET.send({ t: 's', r: NET.round, f: [snapFighter(F[0]), snapFighter(F[1])], ev: NET.ev });
+  NET.send({ t: 's', r: NET.round, sty: STYLE, f: [snapFighter(F[0]), snapFighter(F[1])], ev: NET.ev });
   NET.ev = [];
 }
 // ---- 挑戰者：套用房主送來的狀態 ----
@@ -1512,6 +1644,7 @@ function playEvent(e) {
 }
 function applySnapshot(m) {
   if (!Array.isArray(m.f) || m.f.length !== 2) return;
+  if (m.sty !== STYLE && ASSETS[m.sty]) { STYLE = m.sty; NET.lastRound = -1; }      // 角色風格跟著房主
   if (m.r !== NET.lastRound) { NET.lastRound = m.r; NET.mode = 'guest'; resetAll(); showMenu(null); say('對戰開始', 'key'); }
   applyFighter(F[0], m.f[0]); applyFighter(F[1], m.f[1]);
   if (Array.isArray(m.ev)) for (const e of m.ev) if (Array.isArray(e)) playEvent(e);
@@ -1593,6 +1726,16 @@ function startJoin() {
     else if (m.t === 's') applySnapshot(m);
   }, () => { if (NET.mode === 'guest') { backToSolo(); showMenu('join'); $id('joinState').textContent = '連線中斷了。'; } });
 }
+function setStyle(name) {
+  if (!STYLE_DEFS[name] || !ASSETS[name]) return false;
+  STYLE = name;
+  try { localStorage.setItem('aifight.style', name); } catch (err) { /* 不能儲存就只在這次生效 */ }
+  $id('mStyle').textContent = `角色風格：${STYLE_DEFS[STYLE].label}（點一下切換）`;
+  return true;
+}
+$id('mStyle').addEventListener('click', () => {
+  if (setStyle(STYLE === 'real' ? 'cute' : 'real')) { NET.mode = 'solo'; resetAll(); step(0); }
+});
 $id('mSolo').addEventListener('click', () => { netClose(); backToSolo(); showMenu(null); });
 $id('mHost').addEventListener('click', startHost);
 $id('mBack').addEventListener('click', () => { netClose(); backToSolo(); showMenu('main'); });
@@ -1616,8 +1759,9 @@ function frame(now) {
 }
 
 await loadAssets();
+setStyle(STYLE);
 resetAll();
-step(0); 
+step(0);
 document.getElementById('loading').remove();
 // 有遊戲伺服器（App 內建或 server.mjs）才能開房；網址帶 ?join 代表是掃碼進來的挑戰者
 $id('mHost').disabled = true;
@@ -1637,7 +1781,7 @@ window.__game = {
   render() { renderer.render(scene, camera); },
   renderRaw() { renderer.render(scene, camera); }, camera,
   stop() { running = false; },
-  spawnEnemy, resetAll, NET, showMenu, startHost, startJoin, hostTick, stepGuest,
+  spawnEnemy, resetAll, setStyle, get style() { return STYLE; }, NET, showMenu, startHost, startJoin, hostTick, stepGuest,
   get paused() { return paused; },
 };
 </script>
