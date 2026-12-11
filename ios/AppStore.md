@@ -16,10 +16,10 @@
 | 隱私權政策網址 | https://znikang.github.io/ai-fight/privacy.html |
 | 支援網址 | https://znikang.github.io/ai-fight/ |
 | 素材授權標示 | 主選單下方（Sintel、Jay 是 CC-BY，必須保留） |
-| 截圖草稿 | `AppStore/screenshots/`，iPhone 6.9 吋（2868×1320）與 iPad 13 吋（2752×2064） |
+| 截圖 | `AppStore/screenshots/`：iPhone 6.9 吋（2868×1320）與 6.3 吋（2622×1206）各 5 張，在 iPhone 17 Pro Max / 17 Pro 模擬器拍的；iPad 13 吋（2752×2064）2 張是電腦繪圖的草稿 |
 | 編譯檢查 | GitHub Actions 每次推送都會做一次實機 Release 編譯（不簽章） |
 
-截圖是在電腦上用軟體繪圖產生的，尺寸正確可以直接上傳，但建議換成實機截圖（特別是打鬥中、斷肢、開房 QR code 的畫面）。
+iPhone 截圖由 GitHub Actions 的「iOS screenshots」workflow 在模擬器上產生（手動啟動，結果存到 `shots-pro`、`shots-max` 分支，畫面是直放的，要逆時針轉 90 度）。App Store Connect 只強制要求 6.9 吋那一組。iPad 那兩張仍是草稿，建議換成實機或模擬器截圖。
 
 ## 需要你做的
 
