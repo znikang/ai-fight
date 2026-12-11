@@ -1,0 +1,54 @@
+name: iOS screenshots
+
+# Runs the app in iPhone simulators and saves App Store screenshots as an artifact. Started by hand.
+on:
+  workflow_dispatch:
+
+jobs:
+  shots:
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - name: Xcode and simulators
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)"
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E "^--|iPhone"
+      - name: Build
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project AiFight.xcodeproj -scheme AiFight -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+      - name: Screenshots
+        run: |
+          APP=$(find ios/build -name AiFight.app -path '*iphonesimulator*' | head -1)
+          mkdir -p shots
+          pick() { for n in "$@"; do if xcrun simctl list devices available | grep -q "    $n ("; then echo "$n"; return; fi; done; }
+          PRO=$(pick "iPhone 18 Pro" "iPhone 17 Pro" "iPhone 16 Pro")
+          MAX=$(pick "iPhone 18 Pro Max" "iPhone 17 Pro Max" "iPhone 16 Pro Max")
+          for DEV in "$PRO" "$MAX"; do
+            [ -n "$DEV" ] || continue
+            TAG=$(echo "$DEV" | tr ' ' '-')
+            UDID=$(xcrun simctl list devices available | grep "    $DEV (" | tail -1 | grep -oE '[0-9A-F-]{36}')
+            echo "== $DEV $UDID"
+            xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+            xcrun simctl install "$UDID" "$APP"
+            xcrun simctl launch "$UDID" com.znikang.aifight; sleep 45
+            xcrun simctl io "$UDID" screenshot "shots/$TAG-menu.png"
+            xcrun simctl terminate "$UDID" com.znikang.aifight
+            xcrun simctl launch "$UDID" com.znikang.aifight -shot fight; sleep 35
+            for i in 1 2 3 4 5 6; do xcrun simctl io "$UDID" screenshot "shots/$TAG-fight-$i.png"; sleep 3; done
+            xcrun simctl terminate "$UDID" com.znikang.aifight
+            xcrun simctl launch "$UDID" com.znikang.aifight -shot lobby; sleep 25
+            xcrun simctl io "$UDID" screenshot "shots/$TAG-lobby.png"
+            xcrun simctl shutdown "$UDID"
+          done
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-screenshots
+          path: shots

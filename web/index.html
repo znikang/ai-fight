@@ -1969,6 +1969,12 @@ fetch('/info').then(r => r.json()).then(info => {
   NET.server = true; $id('mHost').disabled = false;
 }).catch(() => { $id('mNote').textContent = '開房對戰要從 App 或區網伺服器開啟這個頁面。'; });
 if (/[?&]join\b/.test(location.search)) startJoin(); else showMenu('main');
+// 拍商店截圖用：?shot=fight 直接開始單人對戰並自動出招，?shot=lobby 直接進開房畫面（只有 App 的除錯版會帶這個參數）
+{
+  const shot = (/[?&]shot=(\w+)/.exec(location.search) || [])[1];
+  if (shot === 'fight') { $id('mSolo').click(); setInterval(() => { if (!paused) playerAttack('light'); }, 900); }
+  else if (shot === 'lobby') $id('mHost').click();
+}
 say(isTouch() ? '左下拖曳移動，右下按鈕出招；點右上角人形的部位切換瞄準'
   : '點一下畫面可用滑鼠操作；也可以只用鍵盤（J 輕攻擊、K 重攻擊、L 格擋）');
 requestAnimationFrame(frame);

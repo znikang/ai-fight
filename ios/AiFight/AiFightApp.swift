@@ -46,6 +46,14 @@ final class GameHost: ObservableObject {
         webView = web
     }
 
+    /// 除錯版可以用啟動參數 `-shot fight`、`-shot lobby` 直接進到指定畫面，給模擬器拍商店截圖用
+    static var shotQuery: String {
+        #if DEBUG
+        if let name = UserDefaults.standard.string(forKey: "shot"), name.allSatisfy({ $0.isLetter }) { return "?shot=\(name)" }
+        #endif
+        return ""
+    }
+
     func startIfNeeded() {
         if starting { return }
         if let s = server, s.isRunning { return }
@@ -60,7 +68,7 @@ final class GameHost: ObservableObject {
         s.start(preferred: 8080) { [weak self] port in
             guard let self = self else { return }
             self.starting = false
-            if let port = port, let url = URL(string: "http://127.0.0.1:\(port)/") {
+            if let port = port, let url = URL(string: "http://127.0.0.1:\(port)/\(GameHost.shotQuery)") {
                 self.webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
             } else {
                 self.webView.loadHTMLString("<h3 style='color:#fff;font-family:sans-serif;padding:40px'>無法啟動內建伺服器</h3>", baseURL: nil)
