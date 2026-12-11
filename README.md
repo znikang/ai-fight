@@ -1,0 +1,50 @@
+# ai-fight：部位損傷 RPG
+
+沒有血條的 3D 動作對戰遊戲。攻擊只會累積各部位的損傷，要趁對手露出破綻時命中要害，或對瀕死的對手處決，才能擊殺。支援單人練習與區網 1 對 1 對戰，電腦與手機瀏覽器都能玩。
+
+## 馬上試玩（區網對戰）
+
+需要 Node.js 18 以上，不用安裝任何套件：
+
+```bash
+git clone https://github.com/znikang/ai-fight
+cd ai-fight
+node server/server.mjs
+```
+
+終端機會印出網址。兩台裝置連同一個 Wi-Fi：
+
+1. 第一台打開網址，按「開房對戰」，畫面會出現 QR code。
+2. 第二台用手機相機掃 QR code（或輸入畫面上的網址）就會加入並開始。
+
+只想自己玩就按「單人練習」。
+
+## 玩法
+
+- 六個部位（頭、軀幹、慣用手、非慣用手、左腿、右腿）各有完好、輕傷、重傷、殘廢四級。
+- 損傷不會致死。對手力竭、被破防、被彈反、倒地時是「破綻」，這時打頭或軀幹會一擊致命；對手瀕死時可以靠近處決。
+- 所有動作都消耗體力，連續出招越打越累，體力歸零會力竭。
+- 招式：三段連擊、迴旋斬、衝刺突刺、閃身斬、盾擊、踢擊、彈反。遊戲內「招式」表有按法。
+
+操作說明在遊戲畫面右下角（手機按上方的「招式」）。
+
+## 專案結構
+
+| 路徑 | 內容 |
+| --- | --- |
+| `web/` | 遊戲本體（Three.js）。`index.html` 是全部的遊戲程式，數值集中在開頭的 `CFG` |
+| `web/models.js` | 角色模型與動畫，以 base64 內嵌 |
+| `web/vendor/` | Three.js、QR code 產生器，隨專案附上，沒有網際網路也能玩 |
+| `server/server.mjs` | 區網伺服器：提供網頁，並在房主與挑戰者之間轉送訊息 |
+
+## 連線方式
+
+- 房主的裝置負責計算整場戰鬥，每秒 30 次把雙方狀態和特效事件送給挑戰者。
+- 挑戰者只送出操作（移動、格擋、出招），畫面依房主送來的狀態顯示。
+- 伺服器不懂遊戲規則，只把一方的訊息原封不動轉給另一方。之後 Android / iOS App 內建的伺服器會做一樣的事。
+
+## 素材與授權
+
+- 角色模型與動畫：[KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0)，Kay Lousberg，CC0。
+- [Three.js](https://threejs.org/)，MIT。
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)，MIT。

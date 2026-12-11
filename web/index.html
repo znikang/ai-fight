@@ -1,0 +1,1645 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>部位損傷 RPG</title>
+<link rel="icon" href="data:,">
+<meta name="claude:search" content="一款 3D 動作 RPG 的戰鬥原型，在瀏覽器裡以第三人稱操作一名中世紀劍士，在競技場與敵人一對一對戰。沒有血條：攻擊會累積各部位的損傷，必須趁對手露出破綻時命中要害或處決才能擊殺，體力會隨連續打鬥下降。支援鍵盤滑鼠與手機觸控，又稱部位破壞戰鬥、無血量對決遊戲。">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1d1f; color: #f1efe8;
+    font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
+  canvas { display: block; }
+  .panel { position: fixed; background: rgba(20, 22, 24, 0.72); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.5; user-select: none; }
+  #me { left: 16px; bottom: 16px; display: flex; gap: 12px; align-items: flex-end; }
+  #foe { right: 16px; top: 16px; text-align: center; }
+  #help { right: 16px; bottom: 16px; max-width: 290px; font-size: 12px; }
+  #help b { color: #f0d98a; font-weight: 600; }
+  #help table { border-collapse: collapse; }
+  #help td { padding: 0 8px 0 0; vertical-align: top; white-space: nowrap; }
+  .title { font-size: 12px; opacity: 0.75; margin-bottom: 4px; }
+  #bar { width: 240px; height: 14px; background: #3a3d40; border-radius: 3px; position: relative; overflow: hidden; }
+  #barLost { position: absolute; right: 0; top: 0; bottom: 0; background:
+    repeating-linear-gradient(135deg, #6a6d70 0 4px, #55585b 4px 8px); }
+  #barFill { position: absolute; left: 0; top: 0; bottom: 0; background: #7fbf6a; }
+  #barFill.low { background: #d9a13a; }
+  #barFill.zero { background: #c0392b; }
+  #staText { font-size: 12px; margin-top: 3px; opacity: 0.85; }
+  #aim { margin-top: 6px; font-size: 13px; }
+  #aim b { color: #f0d98a; }
+  #log { position: fixed; left: 16px; top: 16px; width: 300px; font-size: 13px; line-height: 1.6;
+    pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #log div { transition: opacity 0.6s; }
+  #log .good { color: #a9e08f; } #log .bad { color: #ff9c8a; } #log .key { color: #f0d98a; font-weight: 600; }
+  #banner { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); font-size: 22px; font-weight: 700;
+    text-shadow: 0 2px 6px #000; text-align: center; pointer-events: none; white-space: pre-line; }
+  @media (max-height: 620px) { body:not(.touch) #help { display: none; } }
+  #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, rgba(160,0,0,0) 45%, rgba(160,0,0,0.75) 100%); }
+  #floats { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  #floats div { position: absolute; left: 0; top: 0; font-weight: 800; font-size: 22px; white-space: nowrap;
+    text-shadow: 0 0 4px #000, 0 2px 3px #000; will-change: transform, opacity; }
+  body.touch #floats div { font-size: 17px; }
+  #tele { position: fixed; left: 0; top: 0; pointer-events: none; display: none; text-align: center; }
+  #teleRing { width: 58px; height: 58px; border-radius: 50%; margin: 0 auto; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 0 2px rgba(0,0,0,0.6); }
+  #teleTxt { width: 44px; height: 44px; border-radius: 50%; background: rgba(15,16,18,0.92); display: flex; align-items: center;
+    justify-content: center; font-size: 24px; font-weight: 800; }
+  #teleSub { margin-top: 4px; font-size: 14px; font-weight: 700; text-shadow: 0 0 4px #000, 0 1px 2px #000; white-space: nowrap; }
+  #menu { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center;
+    background: rgba(12,13,15,0.78); touch-action: auto; }
+  #menu .card { background: #1d2023; border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; padding: 22px 26px;
+    text-align: center; max-width: 88vw; max-height: 92vh; overflow: auto; }
+  #menu h1 { margin: 0 0 4px; font-size: 22px; } #menu p { margin: 8px 0; font-size: 14px; opacity: 0.85; }
+  #menu button { display: block; width: 100%; min-width: 220px; margin: 10px 0 0; padding: 13px 16px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.3); background: #2c3136; color: #f1efe8; font: 700 16px/1 inherit; font-family: inherit; cursor: pointer; }
+  #menu button.primary { background: #a8862a; border-color: #d9b64e; color: #14110a; }
+  #menu button:disabled { opacity: 0.4; cursor: default; }
+  #qr { background: #fff; padding: 8px; border-radius: 8px; display: inline-block; line-height: 0; margin-top: 6px; }
+  #qr svg { width: min(46vh, 230px); height: min(46vh, 230px); }
+  #lobbyUrl { font: 600 15px/1.5 ui-monospace, Menlo, monospace; margin-top: 6px; user-select: text; -webkit-user-select: text; word-break: break-all; }
+  #lobbyUrl span { display: block; opacity: 0.6; cursor: pointer; } #lobbyUrl span.on { opacity: 1; color: #f0d98a; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    text-align: center; font-size: 16px; line-height: 1.8; background: #1b1d1f; z-index: 10; }
+  svg text { font-size: 8px; text-anchor: middle; dominant-baseline: central; font-weight: 700; pointer-events: none; }
+  #foeDoll rect { cursor: pointer; }
+  html, body, canvas { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  /* 觸控操作 */
+  #touch { display: none; }
+  body.touch #touch { display: block; }
+  body.touch #help { display: none; }
+  body.touch #me { left: 8px; top: 8px; bottom: auto; padding: 6px 8px; gap: 8px; align-items: center; }
+  body.touch #meDoll { width: 36px; height: 60px; }
+  body.touch #bar { width: 130px; }
+  body.touch #me .title { display: none; }
+  body.touch #foe { right: 8px; top: 8px; padding: 6px 10px; }
+  body.touch #foeDoll { width: 102px; height: 170px; }
+  body.touch #log { left: 8px; top: 92px; width: 230px; font-size: 11px; line-height: 1.45; }
+  body.touch #banner { font-size: 17px; top: 24%; }
+  #joyZone, #lookZone { position: fixed; bottom: 0; height: 68%; width: 50%; touch-action: none; }
+  #joyZone { left: 0; } #lookZone { right: 0; }
+  #joyBase { position: fixed; width: 110px; height: 110px; border-radius: 50%; display: none; pointer-events: none;
+    background: rgba(255,255,255,0.10); border: 2px solid rgba(255,255,255,0.35); }
+  #joyKnob { position: absolute; left: 30px; top: 30px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.55); }
+  .tb { position: fixed; border-radius: 50%; border: 2px solid rgba(255,255,255,0.55); background: rgba(20,22,24,0.55);
+    color: #f1efe8; font: 700 18px/1 inherit; font-family: inherit; touch-action: none; padding: 0; }
+  .tb.on, .tb:active { background: rgba(240,217,138,0.55); }
+  #bLight { right: 22px; bottom: 26px; width: 84px; height: 84px; font-size: 22px; }
+  #bHeavy { right: 120px; bottom: 18px; width: 64px; height: 64px; }
+  #bBlock { right: 26px; bottom: 124px; width: 66px; height: 66px; }
+  #bDodge { right: 108px; bottom: 96px; width: 60px; height: 60px; }
+  #bKick { right: 186px; bottom: 104px; width: 56px; height: 56px; font-size: 16px; }
+  body.touch #help.show { display: block; left: 50%; top: 50%; right: auto; bottom: auto; transform: translate(-50%,-50%); z-index: 6; max-width: 86vw; background: rgba(20,22,24,0.94); }
+  body.touch #help .kb { display: none; }
+  body.touch #help.show { max-height: 84vh; overflow: auto; font-size: 13px; }
+  body.touch #help h4 { margin-top: 0; }
+  #help h4 { margin: 8px 0 2px; font-size: 12px; color: #f0d98a; font-weight: 700; }
+  #help td:last-child { white-space: normal; }
+  #bExec { right: 198px; bottom: 26px; width: 72px; height: 72px; border-color: #ff7a66; color: #ffb3a6; font-size: 16px; }
+  #sysBtns { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); display: flex; gap: 6px; }
+  #sysBtns button { border-radius: 6px; border: 1px solid rgba(255,255,255,0.4); background: rgba(20,22,24,0.7); color: #f1efe8;
+    font: 600 13px/1 inherit; font-family: inherit; padding: 9px 10px; touch-action: none; }
+  @media (max-height: 500px) { body.touch #foeDoll { width: 63px; height: 105px; } body.touch #aim { margin-top: 2px; font-size: 12px; } }
+  @media (max-width: 600px) {
+    body.touch #sysBtns { left: 8px; top: 84px; transform: none; }
+    body.touch #log { top: 128px; }
+    body.touch #foeDoll { width: 84px; height: 140px; }
+  }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }
+</script>
+</head>
+<body>
+<div id="loading">載入中…</div>
+<div id="hurt"></div>
+<div id="floats"></div>
+<div id="tele"><div id="teleRing"><div id="teleTxt"></div></div><div id="teleSub"></div></div>
+<div id="log"></div>
+<div id="banner"></div>
+<div id="foe" class="panel">
+  <div class="title">敵人</div>
+  <svg id="foeDoll" width="96" height="160" viewBox="0 0 60 100"></svg>
+  <div id="aim"></div>
+</div>
+<div id="me" class="panel">
+  <div>
+    <div class="title">自己</div>
+    <svg id="meDoll" width="60" height="100" viewBox="0 0 60 100"></svg>
+  </div>
+  <div>
+    <div class="title">體力</div>
+    <div id="bar"><div id="barFill"></div><div id="barLost"></div></div>
+    <div id="staText"></div>
+  </div>
+</div>
+<div id="help" class="panel">
+  <table class="kb">
+    <tr><td><b>WASD</b></td><td>移動（<b>Shift</b> 奔跑）</td></tr>
+    <tr><td><b>左鍵 / J</b></td><td>輕攻擊</td></tr>
+    <tr><td><b>長按左鍵 / K</b></td><td>重攻擊</td></tr>
+    <tr><td><b>右鍵 / L</b></td><td>按住格擋</td></tr>
+    <tr><td><b>空白鍵</b></td><td>閃避</td></tr>
+    <tr><td><b>C</b></td><td>踢擊</td></tr>
+    <tr><td><b>滾輪 / Q E / 1–6</b></td><td>切換瞄準部位</td></tr>
+    <tr><td><b>F</b></td><td>終結瀕死的敵人</td></tr>
+    <tr><td><b>Tab</b></td><td>鎖定開關</td></tr>
+    <tr><td><b>滑鼠 / ← →</b></td><td>轉動鏡頭（先點一下畫面）</td></tr>
+    <tr><td><b>N</b></td><td>下一個敵人（傷勢保留）</td></tr>
+    <tr><td><b>H</b></td><td>休息治療（測試用）</td></tr>
+    <tr><td><b>R</b></td><td>全部重來</td></tr>
+    <tr><td><b>M</b></td><td>靜音開關</td></tr>
+  </table>
+  <h4>招式</h4>
+  <table>
+    <tr><td><b>輕 ×3</b></td><td>三段連擊，第三下是連段終結</td></tr>
+    <tr><td><b>輕 輕 重</b></td><td>迴旋斬，範圍大、威力高</td></tr>
+    <tr class="kb"><td><b>奔跑中＋輕</b></td><td>衝刺突刺</td></tr>
+    <tr><td><b>閃避後＋輕</b></td><td>閃身斬，出手很快</td></tr>
+    <tr><td><b>格擋中＋輕</b></td><td>盾擊，打斷對手</td></tr>
+    <tr><td><b>踢擊</b></td><td>無法格擋，踢退並消耗對手體力</td></tr>
+    <tr><td><b>瞬間格擋</b></td><td>彈反：敵人頭上的圓環變白時舉盾，對手失衡</td></tr>
+  </table>
+</div>
+
+<div id="menu"><div class="card">
+  <h1>部位損傷 RPG</h1>
+  <div id="menuMain">
+    <p>沒有血條：削弱部位、製造破綻，再一擊終結。</p>
+    <button id="mSolo" class="primary">單人練習</button>
+    <button id="mHost">開房對戰（1 對 1）</button>
+    <p id="mNote"></p>
+  </div>
+  <div id="menuLobby" hidden>
+    <p>請對手連上同一個 Wi-Fi，用手機相機掃這個 QR code，或在瀏覽器輸入網址。</p>
+    <div id="qr"></div>
+    <div id="lobbyUrl"></div>
+    <p id="lobbyState">等待對手加入…</p>
+    <button id="mBack">取消</button>
+  </div>
+  <div id="menuJoin" hidden>
+    <p id="joinState">連線中…</p>
+    <button id="mRetry">重新連線</button>
+    <button id="mJoinSolo">改玩單人練習</button>
+  </div>
+</div></div>
+<div id="touch">
+  <div id="joyZone"></div><div id="lookZone"></div>
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <button id="bLight" class="tb">輕</button>
+  <button id="bHeavy" class="tb">重</button>
+  <button id="bBlock" class="tb">擋</button>
+  <button id="bDodge" class="tb">閃</button>
+  <button id="bKick" class="tb">踢</button>
+  <button id="bExec" class="tb">終結</button>
+  <div id="sysBtns">
+    <button id="bLock">鎖定</button><button id="bNext">下一個</button><button id="bRest">休息</button><button id="bReset">重來</button><button id="bMoves">招式</button>
+  </div>
+</div>
+
+<script src="vendor/qrcode.js"></script>
+<script src="models.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+// =====================================================================
+// 可調整數值：改這裡就能調整手感
+// =====================================================================
+const CFG = {
+  arenaR: 14,
+  camLockOffset: 0.7,     // 鎖定時鏡頭繞到側後方的角度（弧度），讓自己不會擋住敵人
+  modelScale: 0.75,       // 角色模型縮放（原始模型約 2.4 單位高）
+  stamina: {
+    max: 100, light: 8, heavy: 18, dodge: 12, execute: 25,
+    blockRatio: 0.5,        // 格擋消耗 = 對方攻擊威力 × 此值
+    sprintPerSec: 6,
+    comboStep: 0.2,         // 連擊每一段多消耗 20%
+    comboReset: 1.5,        // 停手幾秒後連擊重置
+    regenDelay: 0.8, regenPerSec: 25, blockRegenMul: 0.5,
+    fatiguePer100: 3,       // 每消耗 100 體力，上限下降幾點
+    fatigueFloor: 0.5,      // 上限最低降到初始值的幾成
+    lowRatio: 0.25,         // 低於此比例時攻擊變慢變弱
+    exhaustTime: 2.0,       // 力竭秒數
+  },
+  attack: {
+    light: { power: 14, windup: 0.30, recover: 0.30 },
+    heavy: { power: 30, windup: 0.70, recover: 0.60 },
+    // 踢擊、盾擊：不造成損傷，但無法格擋，會打斷對手並扣對手體力（drain）
+    kick: { power: 0, windup: 0.34, recover: 0.34, cost: 12, drain: 22, stun: 0.45, range: 1.9 },
+    bash: { power: 0, windup: 0.22, recover: 0.34, cost: 10, drain: 12, stun: 0.5, range: 1.8 },
+    finisherMul: 1.3,       // 輕攻擊連段第三下的威力倍率
+    spinMul: 1.25,          // 迴旋斬（兩下輕攻擊後接重攻擊）
+    dashMul: 1.5,           // 衝刺突刺（奔跑中攻擊）
+    dodgeAtkWind: 0.65,     // 閃身斬（閃避後立刻攻擊）的出手時間倍率
+    range: 2.3, arcDeg: 65,
+    legWindupMul: 1.15,      // 打腿的出手較慢
+    holdForHeavy: 0.18,     // 左鍵按住超過幾秒，輕攻擊會轉成重攻擊
+    lungeLight: 4.5, lungeHeavy: 5,   // 出招時自動踏步貼近目標的速度
+    commitAt: 0.6,          // 預備動作進行到幾成後就不再追蹤目標（之後閃開就打不到）
+    whiffRecover: 1.7,      // 被閃開後收招時間倍率
+    dodgeIframe: 0.35, dodgeRefund: 6,
+    chainAt: 0.45,          // 收招進行到幾成後可以接下一招
+    buffer: 0.4,            // 指令預存秒數
+  },
+  // 各部位的損傷門檻：[輕傷, 重傷, 殘廢]
+  parts: {
+    head:  { name: '頭',       th: [10, 30, 55] },
+    torso: { name: '軀幹',     th: [18, 50, 95] },
+    armR:  { name: '慣用手',   th: [14, 38, 70] },
+    armL:  { name: '非慣用手', th: [14, 38, 70] },
+    legL:  { name: '左腿',     th: [16, 44, 80] },
+    legR:  { name: '右腿',     th: [16, 44, 80] },
+  },
+  fx: {
+    torsoCapMul: 0.7, torsoRegenMul: 0.6,   // 軀幹重傷
+    armSlow: 1.4, armWeak: 0.7,             // 持武器的手重傷
+    offhandSlow: 1.3, offhandWeak: 0.6,     // 換手持武器
+    blockHurtMul: 2,                        // 非慣用手重傷時格擋消耗倍率
+    legSlow: 0.6, legCrippled: 0.3,         // 腿重傷、殘廢的移動倍率
+    headMiss: 0.25,                         // 頭重傷時揮空機率
+    downTime: 3.0, staggerTime: 1.2,
+    parryWindow: 0.18,      // 舉盾後幾秒內擋下攻擊算彈反
+    parryStun: 1.0,         // 被彈反的一方失衡秒數
+    lowSlow: 1.25, lowWeak: 0.8,
+  },
+  ai: {
+    windupMul: 2.0,         // 敵人出手比玩家慢，讓玩家看得見預備動作
+    blockChance: 0.55, heavyChance: 0.3, dodgeChance: 0.2, kickChance: 0.5, comboChance: 0.35,
+    coolMin: 0.7, coolMax: 1.6, engage: 1.9,
+    aimWeights: { head: 12, torso: 30, armR: 14, armL: 14, legL: 15, legR: 15 },
+  },
+};
+const PART_KEYS = ['head', 'torso', 'armR', 'armL', 'legL', 'legR'];
+const LEVEL_NAMES = ['完好', '輕傷', '重傷', '殘廢'];
+
+// ---------------------------------------------------------------------
+const DEG = Math.PI / 180;
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
+function turnToward(cur, target, maxStep) { return cur + clamp(angDiff(target, cur), -maxStep, maxStep); }
+const isLeg = k => k === 'legL' || k === 'legR';
+const isLimb = k => k !== 'head' && k !== 'torso';
+
+// ---------------------------------------------------------------------
+// 場景
+// ---------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const canvas = renderer.domElement;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa9bac6);
+scene.fog = new THREE.Fog(0xa9bac6, 30, 75);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x55603f, 1.0));
+const sun = new THREE.DirectionalLight(0xfff1d8, 1.7);
+sun.position.set(9, 16, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
+scene.add(sun);
+
+{
+  const grass = new THREE.Mesh(new THREE.CircleGeometry(80, 48), new THREE.MeshStandardMaterial({ color: 0x66774d, roughness: 1 }));
+  grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true; scene.add(grass);
+  const dirt = new THREE.Mesh(new THREE.CircleGeometry(CFG.arenaR, 48), new THREE.MeshStandardMaterial({ color: 0x8c7b5d, roughness: 1 }));
+  dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.01; dirt.receiveShadow = true; scene.add(dirt);
+  const wood = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 });
+  const postGeo = new THREE.BoxGeometry(0.2, 1.2, 0.2);
+  for (let i = 0; i < 32; i++) {
+    const a = i / 32 * Math.PI * 2;
+    const post = new THREE.Mesh(postGeo, wood);
+    post.position.set(Math.sin(a) * (CFG.arenaR + 0.3), 0.6, Math.cos(a) * (CFG.arenaR + 0.3));
+    post.castShadow = true; scene.add(post);
+  }
+  for (const y of [0.5, 0.95]) {
+    const rail = new THREE.Mesh(new THREE.TorusGeometry(CFG.arenaR + 0.3, 0.045, 6, 64), wood);
+    rail.rotation.x = Math.PI / 2; rail.position.y = y; scene.add(rail);
+  }
+}
+
+// ---------------------------------------------------------------------
+// 連線狀態。mode：solo 單人、host 房主（負責計算戰鬥）、guest 挑戰者（只送操作、收畫面狀態）
+// ---------------------------------------------------------------------
+const NET = { mode: 'solo', ws: null, server: false, peer: false, rec: false, ev: [], acc: 0, round: 0, lastRound: -1,
+  remote: { mx: 0, mz: 0, block: false, sprint: false, q: [] } };
+NET.send = o => { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); };
+let F = [];                      // F[0] 是房主的角色，F[1] 是另一方；訊息裡用 §0 / §1 代表，顯示時才換成「你」或「對手」
+const labelOf = i => (F[i] === player ? '你' : NET.mode === 'solo' ? '敵人' : '對手');
+const r3 = v => Math.round(v * 1000) / 1000;
+
+// ---------------------------------------------------------------------
+// 血與斷肢
+// ---------------------------------------------------------------------
+const blood = [], debris = [];
+const bloodGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
+const bloodMat = new THREE.MeshBasicMaterial({ color: 0x8a0b0b });
+const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffd36a });
+function spawnBlood(pos, n, ux = 0, uz = 0) {
+  if (NET.rec) NET.ev.push(['bl', [r3(pos.x), r3(pos.y), r3(pos.z)], n, r3(ux), r3(uz)]);
+  for (let i = 0; i < n; i++) {
+    if (blood.length > 300) scene.remove(blood.shift().m);
+    const m = new THREE.Mesh(bloodGeo, bloodMat);
+    m.position.copy(pos); scene.add(m);
+    blood.push({ m, v: new THREE.Vector3(rand(-1.6, 1.6) + ux * 3, rand(1, 4), rand(-1.6, 1.6) + uz * 3), life: 8, rest: false });
+  }
+}
+function spawnSparks(pos, n) {
+  if (NET.rec) NET.ev.push(['sp', [r3(pos.x), r3(pos.y), r3(pos.z)], n]);
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(bloodGeo, sparkMat);
+    m.position.copy(pos); m.scale.setScalar(0.7); scene.add(m);
+    blood.push({ m, v: new THREE.Vector3(rand(-4, 4), rand(0.5, 5), rand(-4, 4)), life: rand(0.2, 0.45), rest: false, spark: true });
+  }
+}
+// 命中停頓、慢動作、鏡頭震動
+let freeze = 0, slow = 0, shake = 0, hurt = 0;
+function hitStop(t) { freeze = Math.max(freeze, t); }
+function addShake(a) { if (NET.rec) NET.ev.push(['sh', a]); shake = Math.min(0.6, shake + a); }
+function hurtFx(f, v) { if (NET.rec) NET.ev.push(['hu', f.idx, v]); if (f === player) hurt = v; }
+function teleFx(f, type) { if (NET.rec) NET.ev.push(['te', f.idx, type]); if (f !== player) SFX.telegraph(type); }
+function buzz(ms) { if (NET.rec) NET.ev.push(['bz', ms]); try { if (navigator.vibrate) navigator.vibrate(ms); } catch (err) { /* 不支援震動 */ } }
+// 浮動文字：在角色身上跳出狀態
+const floatsEl = document.getElementById('floats'), floats = [];
+function floatText(f, part, text, color) {
+  if (NET.rec) NET.ev.push(['ft', f.idx, part, text, color]);
+  const el = document.createElement('div'); el.textContent = text; el.style.color = color;
+  floatsEl.appendChild(el);
+  const pos = f.partPos(part).clone(); pos.y += 0.35; pos.x += rand(-0.15, 0.15);
+  floats.push({ el, pos, t: 0 });
+  if (floats.length > 12) floats.shift().el.remove();
+}
+const projV = new THREE.Vector3();
+function updateFloats(raw) {
+  for (let i = floats.length - 1; i >= 0; i--) {
+    const f = floats[i]; f.t += raw; f.pos.y += raw * 0.7;
+    if (f.t > 1) { f.el.remove(); floats.splice(i, 1); continue; }
+    projV.copy(f.pos).project(camera);
+    const x = (projV.x * 0.5 + 0.5) * window.innerWidth, y = (-projV.y * 0.5 + 0.5) * window.innerHeight;
+    const pop = 1 + Math.max(0, 0.15 - f.t) * 4;
+    f.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) scale(${pop})`;
+    f.el.style.opacity = projV.z > 1 ? 0 : Math.min(1, (1 - f.t) * 2.5);
+  }
+}
+// 音效：用 Web Audio 即時合成，不需要音檔
+let AC = null, master = null, noiseBuf = null, muted = false;
+function audioInit() {
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = 0.55; master.connect(AC.destination);
+      noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (AC.state === 'suspended') AC.resume();
+  } catch (err) { AC = null; }
+}
+function sNoise(dur, type, f0, f1, vol, q = 1) {
+  if (!AC || muted) return;
+  const t = AC.currentTime, src = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain();
+  src.buffer = noiseBuf; fl.type = type; fl.Q.value = q;
+  fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(fl); fl.connect(g); g.connect(master); src.start(t); src.stop(t + dur + 0.02);
+}
+function sTone(f0, dur, vol, type = 'sine', f1 = f0) {
+  if (!AC || muted) return;
+  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+const SFX_RAW = {
+  swing(heavy) { sNoise(heavy ? 0.3 : 0.18, 'bandpass', heavy ? 450 : 900, heavy ? 1900 : 2800, heavy ? 0.5 : 0.32, 1.4); },
+  hit(heavy) { sNoise(0.13, 'lowpass', 2400, 280, heavy ? 1.0 : 0.65); sTone(heavy ? 95 : 140, 0.18, heavy ? 0.9 : 0.55, 'sine', 45); },
+  block() { for (const f of [1850, 2760, 4120]) sTone(f, 0.28, 0.16, 'triangle', f * 0.98); sNoise(0.05, 'highpass', 3000, 7000, 0.45); },
+  guardBreak() { SFX_RAW.block(); sTone(220, 0.35, 0.5, 'sawtooth', 55); },
+  kill() { sTone(75, 0.7, 1.0, 'sine', 32); sNoise(0.35, 'lowpass', 1600, 180, 0.9); },
+  sever() { sNoise(0.22, 'bandpass', 1300, 380, 0.7, 3); },
+  telegraph(type) {                                    // 敵人出手的預警聲
+    if (type === 'heavy') sTone(140, 0.45, 0.45, 'sawtooth', 330);
+    else if (type === 'kick' || type === 'bash') { sTone(520, 0.07, 0.3, 'square'); setTimeout(() => sTone(520, 0.07, 0.3, 'square'), 110); }
+    else sTone(660, 0.09, 0.3, 'triangle', 880);
+  },
+  dodge() { sNoise(0.16, 'bandpass', 500, 1500, 0.22); },
+  exhaust() { sNoise(0.55, 'bandpass', 520, 300, 0.22, 2); },
+  fall() { sTone(70, 0.22, 0.7, 'sine', 40); sNoise(0.15, 'lowpass', 700, 150, 0.5); },
+};
+const SFX = {};
+for (const k in SFX_RAW) SFX[k] = (...a) => { if (NET.rec && k !== 'telegraph') NET.ev.push(['sx', k, ...a]); SFX_RAW[k](...a); };
+function updateEffects(dt) {
+  for (let i = blood.length - 1; i >= 0; i--) {
+    const b = blood[i];
+    b.life -= dt;
+    if (!b.rest) {
+      b.v.y -= 12 * dt; b.m.position.addScaledVector(b.v, dt);
+      if (b.m.position.y < 0.03) { if (b.spark) b.life = 0; else { b.m.position.y = 0.03; b.m.scale.set(2.2, 0.3, 2.2); b.rest = true; } }
+    }
+    if (b.life <= 0) { scene.remove(b.m); blood.splice(i, 1); }
+  }
+  for (const d of debris) {
+    if (d.rest) continue;
+    d.v.y -= 12 * dt; d.m.position.addScaledVector(d.v, dt);
+    d.m.rotation.x += d.spin.x * dt; d.m.rotation.y += d.spin.y * dt; d.m.rotation.z += d.spin.z * dt;
+    if (d.m.position.y < 0.14) { d.m.position.y = 0.14; d.rest = true; }
+  }
+}
+function clearEffects() {
+  for (const b of blood) scene.remove(b.m); blood.length = 0;
+  for (const d of debris) scene.remove(d.m); debris.length = 0;
+}
+
+// ---------------------------------------------------------------------
+// 訊息
+// ---------------------------------------------------------------------
+const logEl = document.getElementById('log');
+function say(text, cls = '') {
+  if (NET.rec) NET.ev.push(['say', text, cls]);
+  text = String(text).replace(/§(\d)/g, (m, i) => labelOf(+i));
+  const d = document.createElement('div');
+  d.textContent = text; d.className = cls;
+  logEl.appendChild(d);
+  while (logEl.children.length > 7) logEl.removeChild(logEl.firstChild);
+  setTimeout(() => { d.style.opacity = '0'; }, 4200);
+  setTimeout(() => { d.remove(); }, 5000);
+}
+
+// ---------------------------------------------------------------------
+// 角色模型與動畫（KayKit Adventurers，CC0）
+// ---------------------------------------------------------------------
+const ASSETS = { clips: {}, limp: {} };
+// 各攻擊動畫中，武器揮到目標的時間點（佔整段動畫的比例）
+const IMPACT = { 'Unarmed_Melee_Attack_Kick': 0.38, 'Block_Attack': 0.4, '2H_Melee_Attack_Spin': 0.36, '1H_Melee_Attack_Chop': 0.58, '1H_Melee_Attack_Slice_Diagonal': 0.42, '1H_Melee_Attack_Slice_Horizontal': 0.25,
+  '1H_Melee_Attack_Stab': 0.35, 'Dualwield_Melee_Attack_Chop': 0.39 };
+const ARM_BONES = { armR: ['upperarmr', 'lowerarmr', 'wristr', 'handr'], armL: ['upperarml', 'lowerarml', 'wristl', 'handl'] };
+async function loadAssets() {
+  const toBuf = b64 => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
+  const loader = new GLTFLoader();
+  const parse = b64 => new Promise((res, rej) => loader.parse(toBuf(b64), '', res, rej));
+  const k = await parse(window.MODELS.knight), b = await parse(window.MODELS.barbarian);
+  ASSETS.knight = k.scene; ASSETS.barbarian = b.scene;
+  for (const c of k.animations) {
+    if (c.name.startsWith('Dodge_')) {            // 閃避的位移由遊戲控制，移除動畫本身的水平位移
+      const tr = c.tracks.find(t => t.name === 'hips.position');
+      if (tr) for (let i = 0; i < tr.values.length; i += 3) { tr.values[i] = tr.values[0]; tr.values[i + 2] = tr.values[2]; }
+    }
+    ASSETS.clips[c.name] = c;
+  }
+  // 殘廢的手臂固定在待機姿勢
+  for (const name of [...ARM_BONES.armR, ...ARM_BONES.armL]) {
+    const tr = ASSETS.clips.Idle.tracks.find(t => t.name === name + '.quaternion');
+    if (tr) ASSETS.limp[name] = new THREE.Quaternion().fromArray(tr.values, 0);
+  }
+}
+
+// ---------------------------------------------------------------------
+// 角色
+// ---------------------------------------------------------------------
+const RED = new THREE.Color(0x8a1010);
+const TINT = [0, 0.4, 0.7, 0.95];
+const tmpV = new THREE.Vector3(), tmpBox = new THREE.Box3();
+
+class Fighter {
+  // isPlayer：這台裝置上自己操作的角色；kind：外觀；isAI：由電腦控制；idx：0 房主、1 另一方
+  constructor(isPlayer, kind = isPlayer ? 'knight' : 'barbarian', isAI = !isPlayer, idx = isPlayer ? 0 : 1) {
+    this.isPlayer = isPlayer; this.kind = kind; this.isAI = isAI; this.idx = idx;
+    this.label = '§' + idx;
+    const knight = kind === 'knight';
+    this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
+    const P = knight ? 'Knight' : 'Barbarian';
+    const model = SkeletonUtils.clone(ASSETS[kind]);
+    model.scale.setScalar(CFG.modelScale); this.body.add(model); this.model = model;
+    const get = n => model.getObjectByName(n);
+    for (const n of ['1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Spike_Shield', '2H_Sword', '1H_Axe_Offhand', '2H_Axe', 'Mug']) {
+      const o = get(n); if (o) o.visible = false;
+    }
+    this.weapon = get(knight ? '1H_Sword' : '1H_Axe');
+    this.shield = get(knight ? 'Round_Shield' : 'Barbarian_Round_Shield');
+    this.slotR = get('handslotr'); this.slotL = get('handslotl');
+    // 模型本身就分成六個部位的網格，直接對應損傷部位
+    this.partObjs = {
+      head: [get(P + '_Head'), get(knight ? 'Knight_Helmet' : 'Barbarian_Hat')],
+      torso: [get(P + '_Body'), get(P + '_Cape')],
+      armR: [get(P + '_ArmRight')], armL: [get(P + '_ArmLeft')],
+      legR: [get(P + '_LegRight')], legL: [get(P + '_LegLeft')],
+    };
+    this.bones = { head: get('head'), torso: get('chest'), armR: get('lowerarmr'), armL: get('lowerarml'), legR: get('lowerlegr'), legL: get('lowerlegl') };
+    this.armBones = { armR: ARM_BONES.armR.map(get), armL: ARM_BONES.armL.map(get) };
+    model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    this.partMats = {};
+    for (const k of PART_KEYS) {
+      this.partObjs[k] = this.partObjs[k].filter(Boolean);
+      this.partMats[k] = this.partObjs[k].map(o => { o.material = o.material.clone(); return { m: o.material, base: o.material.color.clone() }; });
+    }
+    if (this.weapon) this.weapon.material = this.weapon.material.clone();
+    this.mixer = new THREE.AnimationMixer(model); this.cur = null; this.curName = '';
+    this.moveX = 0; this.moveZ = 0;
+    scene.add(this.root);
+    this.speedBase = isAI ? 3.5 : 4.4;
+    this.initState();
+  }
+  initState() {
+    this.yaw = this.yaw || 0;
+    this.state = 'idle'; this.stateT = 0; this.stateDur = 0;
+    this.stamina = CFG.stamina.max; this.maxStamina = CFG.stamina.max; this.spentAcc = 0; this.regenWait = 0;
+    this.combo = 0; this.comboT = 0; this.pendingExhaust = false; this.iframe = 0;
+    this.dead = false; this.offhand = false; this.hasWeapon = true;
+    this.parts = {};
+    for (const k of PART_KEYS) { this.parts[k] = { dmg: 0, level: 0, severed: false }; for (const o of this.partObjs[k]) o.visible = true; }
+    this.atk = null; this.moveAmt = 0; this.walkPhase = 0; this.dodgeDir = new THREE.Vector3();
+    this.execTarget = null; this.execDone = false;
+    this.sinceDodge = 9; this.dodgeAge = 9; this.dodgeBonus = 0; this.blockHit = 0; this.cheerT = 0; this.sprinting = false;
+    this.flinchAnim = 'Hit_A'; this.deathAnim = 'Death_A';
+    this.kb = new THREE.Vector3(); this.flash = {}; for (const k of PART_KEYS) this.flash[k] = 0;
+    this.slotR.add(this.weapon); this.weapon.visible = true; if (this.shield) this.shield.visible = true;
+  }
+  dispose() { scene.remove(this.root); }
+  get x() { return this.root.position.x; }
+  get z() { return this.root.position.z; }
+  get staCap() { return this.maxStamina * (this.parts.torso.level >= 2 ? CFG.fx.torsoCapMul : 1); }
+  isOpen() { return this.state === 'stagger' || this.state === 'exhausted' || this.state === 'down' || this.state === 'dying'; }
+  canAct() { return !this.dead && (this.state === 'idle' || this.state === 'block'); }
+  canBlock() { return this.hasWeapon && this.parts.armL.level < 3; }
+  hasShield() { return !!this.shield && this.shield.visible && this.parts.armL.level < 3; }
+  canDodge() { return this.parts.legL.level < 2 && this.parts.legR.level < 2; }
+  legFactor() {
+    let f = 1;
+    for (const k of ['legL', 'legR']) {
+      const lv = this.parts[k].level;
+      if (lv >= 3) f *= CFG.fx.legCrippled; else if (lv === 2) f *= CFG.fx.legSlow;
+    }
+    return f;
+  }
+  distTo(o) { return Math.hypot(o.x - this.x, o.z - this.z); }
+  setState(s, dur = 0) {
+    if (s === 'flinch') this.flinchAnim = Math.random() < 0.5 ? 'Hit_A' : 'Hit_B';
+    if (s === 'dead') this.deathAnim = Math.random() < 0.5 ? 'Death_A' : 'Death_B';
+    this.state = s; this.stateT = 0; this.stateDur = dur; if (s !== 'attack') this.atk = null;
+  }
+  spend(a) {
+    const S = CFG.stamina;
+    this.stamina -= a; this.spentAcc += a; this.regenWait = S.regenDelay;
+    while (this.spentAcc >= 100) {
+      this.spentAcc -= 100;
+      this.maxStamina = Math.max(S.max * S.fatigueFloor, this.maxStamina - S.fatiguePer100);
+    }
+    if (this.stamina <= 0) { this.stamina = 0; this.pendingExhaust = true; }
+  }
+  move(dx, dz, dt, sprint) {
+    const len = Math.hypot(dx, dz); if (len < 1e-4) return;
+    let sp = this.speedBase * this.legFactor();
+    if (this.state === 'block') sp *= 0.5;
+    if (this.state === 'attack') sp *= 0.25;
+    if (sprint && this.state === 'idle' && this.canDodge() && this.stamina > 0) {
+      sp *= 1.6; this.spend(CFG.stamina.sprintPerSec * dt); this.sprinting = true;
+    }
+    this.root.position.x += dx * sp * dt; this.root.position.z += dz * sp * dt;
+    this.moveAmt = sp * Math.min(1, len); this.moveX = dx; this.moveZ = dz;
+  }
+  // type：light 輕攻擊、heavy 重攻擊、kick 踢擊、bash 盾擊。依情境自動變招。
+  startAttack(type, part, target, opt = {}) {
+    const chain = this.state === 'attack' && this.atk.hitDone && this.stateT >= this.atk.wind + this.atk.recover * CFG.attack.chainAt;
+    if (this.dead || !(this.canAct() || chain) || this.stamina <= 0) return false;
+    const special = type === 'kick' || type === 'bash';
+    if (!special && !this.hasWeapon) return false;
+    if (type === 'kick' && !this.canDodge()) return false;
+    if (type === 'bash' && !this.hasShield()) return false;
+    const S = CFG.stamina, AT = CFG.attack, A = AT[type], F = CFG.fx;
+    const cost = (A.cost !== undefined ? A.cost : type === 'heavy' ? S.heavy : S.light) * (1 + S.comboStep * this.combo);
+    const low = this.stamina < this.staCap * S.lowRatio;
+    let wind = A.windup, power = A.power, anim, tag = '', range = A.range || AT.range, arc = AT.arcDeg;
+    let lunge = type === 'heavy' ? AT.lungeHeavy : AT.lungeLight;
+    if (type === 'kick') anim = 'Unarmed_Melee_Attack_Kick';
+    else if (type === 'bash') anim = 'Block_Attack';
+    else {
+      if (isLeg(part)) wind *= AT.legWindupMul;
+      const armKey = this.offhand ? 'armL' : 'armR';
+      if (this.parts[armKey].level === 2) { wind *= F.armSlow; power *= F.armWeak; }
+      if (this.offhand) { wind *= F.offhandSlow; power *= F.offhandWeak; anim = 'Dualwield_Melee_Attack_Chop'; }
+      else if (type === 'light') {
+        const c = this.combo % 3;
+        if (opt.dash) { anim = '1H_Melee_Attack_Stab'; power *= AT.dashMul; wind *= 1.15; lunge = 9; range += 0.3; tag = '衝刺突刺'; }
+        else if (this.sinceDodge < 0.3 || this.dodgeBonus > 0) { this.dodgeBonus = 0; anim = '1H_Melee_Attack_Slice_Horizontal'; wind *= AT.dodgeAtkWind; tag = '閃身斬'; }
+        else {
+          anim = ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Chop'][c];
+          if (c === 2) { power *= AT.finisherMul; tag = '連段終結'; }
+        }
+      } else if (this.combo >= 2) { anim = '2H_Melee_Attack_Spin'; power *= AT.spinMul; arc = 180; range += 0.3; tag = '迴旋斬'; }
+      else anim = part === 'head' ? '1H_Melee_Attack_Chop' : '1H_Melee_Attack_Stab';
+    }
+    if (low) { wind *= F.lowSlow; power *= F.lowWeak; }
+    if (this.isAI) wind *= CFG.ai.windupMul;
+    this.combo++; this.comboT = 0;
+    this.spend(cost);
+    this.setState('attack');
+    this.atk = { type, part, target, wind, recover: A.recover, power, hitDone: false, swung: false, anim, range, arc, lunge, special };
+    if (tag) floatText(this, 'head', tag, this.isPlayer ? '#9fd0ff' : '#ffb3a6');
+    teleFx(this, type);
+    return true;
+  }
+  // 輕攻擊出手前按住不放，轉成重攻擊
+  upgradeHeavy() {
+    const a = this.atk; if (this.state !== 'attack' || !a || a.type !== 'light' || a.hitDone) return;
+    const L = CFG.attack.light, H = CFG.attack.heavy;
+    if (!this.offhand) a.anim = a.part === 'head' ? '1H_Melee_Attack_Chop' : '1H_Melee_Attack_Stab';
+    a.lunge = CFG.attack.lungeHeavy;
+    a.type = 'heavy'; a.wind *= H.windup / L.windup; a.power *= H.power / L.power; a.recover = H.recover;
+    this.spend(CFG.stamina.heavy - CFG.stamina.light);
+  }
+  startDodge(dx, dz) {
+    const cancel = this.state === 'attack' && this.atk.hitDone;     // 收招時可用閃避取消
+    if (this.dead || !(this.canAct() || cancel) || !this.canDodge() || this.stamina <= 0) return false;
+    if (Math.hypot(dx, dz) < 1e-3) { dx = -Math.sin(this.yaw); dz = -Math.cos(this.yaw); }
+    this.spend(CFG.stamina.dodge);
+    this.setState('dodge', 0.35); this.iframe = CFG.attack.dodgeIframe; this.dodgeAge = 0; SFX.dodge();
+    this.dodgeDir.set(dx, 0, dz).normalize();
+    return true;
+  }
+  startExecute(target) {
+    if (!this.canAct() || !this.hasWeapon || this.stamina <= 0) return false;
+    if (target.dead || target.state !== 'dying' || this.distTo(target) > 2.1) return false;
+    this.spend(CFG.stamina.execute);
+    this.yaw = Math.atan2(target.x - this.x, target.z - this.z);
+    this.setState('execute', 1.2); this.execTarget = target; this.execDone = false;
+    return true;
+  }
+  update(dt) {
+    if (this.dead) return;
+    const S = CFG.stamina;
+    this.stateT += dt; this.sinceDodge += dt; this.dodgeAge += dt; if (this.dodgeBonus > 0) this.dodgeBonus -= dt;
+    if (this.kb.lengthSq() > 0.0004) { this.root.position.addScaledVector(this.kb, dt); this.kb.multiplyScalar(Math.exp(-dt * 13)); }
+    if (this.iframe > 0) this.iframe -= dt;
+    this.comboT += dt; if (this.comboT > S.comboReset) this.combo = 0;
+    if (this.regenWait > 0) this.regenWait -= dt;
+    else if (this.state !== 'attack' && this.state !== 'dodge' && this.state !== 'execute') {
+      let r = S.regenPerSec;
+      if (this.state === 'block') r *= S.blockRegenMul;
+      if (this.parts.torso.level >= 2) r *= CFG.fx.torsoRegenMul;
+      this.stamina += r * dt;
+    }
+    if (this.stamina > this.staCap) this.stamina = this.staCap;
+
+    switch (this.state) {
+      case 'attack': {
+        const a = this.atk, tg = a.target;
+        if (!a.hitDone && tg && !tg.dead && tg.state !== 'dodge' && this.stateT < a.wind * CFG.attack.commitAt) {   // 出招前段自動踏步貼近
+          const d = this.distTo(tg);
+          if (d > 1.45 && d < 5) {
+            const sp = a.lunge * this.legFactor() * dt;
+            this.root.position.x += (tg.x - this.x) / d * sp; this.root.position.z += (tg.z - this.z) / d * sp;
+          }
+        }
+        if (!a.swung && this.stateT >= a.wind - 0.09) { a.swung = true; SFX.swing(a.type === 'heavy'); }
+        if (!a.hitDone && this.stateT >= a.wind) { a.hitDone = true; resolveHit(this, a.target, a); }
+        if (this.state === 'attack' && this.stateT >= a.wind + a.recover) this.setState('idle');
+        break;
+      }
+      case 'dodge':
+        this.root.position.addScaledVector(this.dodgeDir, 9 * dt);
+        if (this.stateT >= this.stateDur) { this.setState('idle'); this.sinceDodge = 0; }
+        break;
+      case 'execute': {
+        const t = this.execTarget;
+        if (!this.execDone && this.stateT >= 0.75) {
+          this.execDone = true;
+          if (t && !t.dead && t.state === 'dying' && this.distTo(t) < 2.8) kill(t, this, 'head', true, true);
+        }
+        if (this.stateT >= this.stateDur) this.setState('idle');
+        break;
+      }
+      case 'flinch': case 'stagger': case 'exhausted': case 'down':
+        if (this.stateT >= this.stateDur) this.setState('idle');
+        break;
+      case 'idle': case 'block':
+        if (this.pendingExhaust) {
+          this.pendingExhaust = false;
+          this.setState('exhausted', S.exhaustTime);
+          say(`${this.label}力竭，露出破綻`, this.isPlayer ? 'bad' : 'good');
+          SFX.exhaust(); floatText(this, 'head', '力竭', this.isPlayer ? '#ff9c8a' : '#ffd84a');
+        }
+        break;
+    }
+  }
+  // 受傷後的後果
+  onInjury(part, lv, heavy) {
+    if (lv >= 3 && isLimb(part) && heavy) this.sever(part);
+    if (lv >= 3 && part === 'armR') {
+      if (this.parts.armL.level < 3) { this.offhand = true; this.slotL.add(this.weapon); if (this.shield) this.shield.visible = false; say(`${this.label}換手持武器`); }
+      else this.dropWeapon();
+    }
+    if (lv >= 3 && part === 'armL') { if (this.shield) this.shield.visible = false; if (this.offhand) this.dropWeapon(); }
+    const crippled = PART_KEYS.filter(k => this.parts[k].level >= 3).length;
+    if (this.parts.head.level >= 3 || this.parts.torso.level >= 3 || crippled >= 2) {
+      if (this.state !== 'dying') { this.setState('dying'); say(`${this.label}瀕死`, 'key'); }
+      return;
+    }
+    if (lv >= 3 && isLeg(part)) { this.setState('down', CFG.fx.downTime); say(`${this.label}倒地`, 'key'); SFX.fall(); return; }
+    if (this.isOpen()) return;
+    if (part === 'head' && lv === 2) { this.setState('flinch', 0.7); return; }
+    if (this.state === 'idle' || this.state === 'block' || this.state === 'attack') this.setState('flinch', 0.3);
+  }
+  dropWeapon() {
+    if (!this.hasWeapon) return;
+    this.hasWeapon = false; this.weapon.visible = false;
+    say(`${this.label}的武器脫手`, 'key');
+  }
+  sever(part) {
+    const p = this.parts[part]; if (p.severed) return;
+    p.severed = true;
+    spawnBlood(this.partPos(part), 24); SFX.sever();
+    this.severVisual(part);
+  }
+  severVisual(part) {
+    for (const o of this.partObjs[part]) {
+      const d = this.bake(o);
+      d.castShadow = true; scene.add(d);
+      debris.push({ m: d, v: new THREE.Vector3(rand(-2, 2), rand(2, 4), rand(-2, 2)),
+        spin: new THREE.Vector3(rand(-6, 6), rand(-6, 6), rand(-6, 6)), rest: false });
+      o.visible = false;
+    }
+  }
+  // 把帶骨架的網格依目前姿勢固定成一般網格，當作掉落的斷肢
+  bake(o) {
+    o.updateWorldMatrix(true, false);
+    const mat = o.material.clone(); mat.emissive.setRGB(0, 0, 0);
+    if (!o.isSkinnedMesh) {
+      const d = new THREE.Mesh(o.geometry, mat);
+      o.matrixWorld.decompose(d.position, d.quaternion, d.scale);
+      return d;
+    }
+    o.skeleton.update();
+    const src = o.geometry, pos = src.attributes.position, n = pos.count;
+    const arr = new Float32Array(n * 3), v = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld);
+      arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; c.add(v);
+    }
+    c.divideScalar(n);
+    for (let i = 0; i < n; i++) { arr[i * 3] -= c.x; arr[i * 3 + 1] -= c.y; arr[i * 3 + 2] -= c.z; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    if (src.attributes.uv) g.setAttribute('uv', src.attributes.uv);
+    if (src.index) g.setIndex(src.index);
+    g.computeVertexNormals();
+    const d = new THREE.Mesh(g, mat); d.position.copy(c);
+    return d;
+  }
+  partPos(part) { return this.bones[part].getWorldPosition(tmpV); }
+  // 姿勢與外觀
+  play(name, loop = true, fade = 0.15) {
+    if (this.curName === name) return this.cur;
+    const a = this.mixer.clipAction(ASSETS.clips[name]);
+    a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.timeScale = 1;
+    if (this.cur) a.crossFadeFrom(this.cur, fade, false);
+    a.play(); this.cur = a; this.curName = name;
+    return a;
+  }
+  // 依移動方向（相對於面向）選動畫：前、後、左、右
+  dirClip(dx, dz, names) {
+    const f = dx * Math.sin(this.yaw) + dz * Math.cos(this.yaw), r = -dx * Math.cos(this.yaw) + dz * Math.sin(this.yaw);
+    if (Math.abs(f) >= Math.abs(r)) return f >= 0 ? names[0] : names[1];
+    return r > 0 ? names[3] : names[2];
+  }
+  pose(dt) {
+    const k = 1 - Math.exp(-dt * 14), t = performance.now() / 1000;
+    let lean = 0, sway = 0, drop = 0, a;
+    const drive = (name, time, fade = 0.08) => { a = this.play(name, false, fade); a.timeScale = 0; a.time = Math.min(time, a.getClip().duration * 0.985); };
+    switch (this.state) {
+      case 'attack': {
+        const A = this.atk;
+        const name = A.anim;
+        const D = ASSETS.clips[name].duration, f = IMPACT[name];
+        drive(name, this.stateT < A.wind ? this.stateT / A.wind * f * D : f * D + (this.stateT - A.wind) / A.recover * (1 - f) * D);
+        if (isLeg(A.part) && !A.special) lean = 0.3;
+        break;
+      }
+      case 'execute': {
+        const name = this.offhand ? 'Dualwield_Melee_Attack_Chop' : '1H_Melee_Attack_Chop';
+        const D = ASSETS.clips[name].duration, f = IMPACT[name];
+        drive(name, this.stateT < 0.75 ? this.stateT / 0.75 * f * D : f * D + (this.stateT - 0.75) / 0.45 * (1 - f) * D);
+        if (this.stateT >= 0.75) lean = 0.25;
+        break;
+      }
+      case 'block':
+        if (this.blockHit > 0) { this.blockHit -= dt; drive('Block_Hit', (0.3 - this.blockHit) / 0.3 * ASSETS.clips.Block_Hit.duration * 0.5, 0.04); }
+        else this.play('Blocking', true, 0.1);
+        break;
+      case 'flinch': drive(this.flinchAnim, Math.min(1, this.stateT / this.stateDur) * ASSETS.clips[this.flinchAnim].duration, 0.05); break;
+      case 'stagger': drive('Hit_B', Math.min(1, this.stateT / this.stateDur) * ASSETS.clips.Hit_B.duration); sway = Math.sin(t * 9) * 0.1; break;
+      case 'exhausted': a = this.play('Unarmed_Idle'); a.timeScale = 2.6; lean = 0.5; drop = -0.05; break;
+      case 'dodge': {
+        const name = this.dirClip(this.dodgeDir.x, this.dodgeDir.z, ['Dodge_Forward', 'Dodge_Backward', 'Dodge_Left', 'Dodge_Right']);
+        drive(name, Math.min(1, this.stateT / this.stateDur) * ASSETS.clips[name].duration, 0.05);
+        break;
+      }
+      case 'down': a = this.play('Lie_Down', false, 0.12); a.timeScale = 3; break;
+      case 'dying': a = this.play('Sit_Floor_Down', false, 0.15); a.timeScale = 1.4; sway = Math.sin(t * 2.5) * 0.04; break;
+      case 'dead': this.play(this.deathAnim, false, 0.15); break;
+      default:
+        if (this.moveAmt > 0.2) {
+          const name = this.dirClip(this.moveX, this.moveZ, ['Running_A', 'Walking_Backwards', 'Running_Strafe_Left', 'Running_Strafe_Right']);
+          a = this.play(name); a.timeScale = clamp(this.moveAmt / (name === 'Walking_Backwards' ? 2.2 : 4.4), 0.45, 1.6);
+        } else if (this.cheerT > 0) { this.cheerT -= dt; this.play('Cheer', true, 0.2); }
+        else {
+          a = this.play(this.hasWeapon ? 'Idle' : 'Unarmed_Idle');
+          const low = this.stamina < this.staCap * CFG.stamina.lowRatio;
+          a.timeScale = low ? 2.2 : 1; if (low) lean = 0.15;   // 喘氣
+        }
+    }
+    this.mixer.update(dt);
+    // 殘廢但沒斷的手臂：固定在下垂的待機姿勢
+    for (const key of ['armR', 'armL']) {
+      if (this.parts[key].level < 3 || this.dead) continue;
+      for (const b of this.armBones[key]) { const q = b && ASSETS.limp[b.name]; if (q) b.quaternion.copy(q); }
+    }
+    this.body.rotation.x = lerp(this.body.rotation.x, lean, k);
+    this.body.rotation.z = lerp(this.body.rotation.z, sway, k);
+    this.body.position.y = lerp(this.body.position.y, drop, k);
+    this.root.rotation.y = this.yaw;
+    for (const key of PART_KEYS) {
+      const tint = TINT[this.parts[key].level];
+      for (const pm of this.partMats[key]) pm.m.color.copy(pm.base).lerp(RED, tint);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------
+// 命中判定：格擋、要害、部位損傷
+// ---------------------------------------------------------------------
+const LV_COLOR = ['#ffffff', '#e6c94b', '#ff9a3c', '#ff5040'];
+function resolveHit(a, d, atk) {
+  if (!d || d.dead) return;
+  const who = a.label, whom = d.label;
+  // 閃避成功：對手收招變長，自己回一點體力，接下來的輕攻擊變成閃身斬
+  const dodged = () => {
+    say(`${whom}閃過了${who}的攻擊`, d.isPlayer ? 'good' : '');
+    floatText(d, 'head', '閃避成功', '#a9e08f');
+    atk.recover *= CFG.attack.whiffRecover; d.dodgeBonus = 0.9;
+    d.stamina = Math.min(d.staCap, d.stamina + CFG.attack.dodgeRefund);
+    if (d === player && NET.mode === 'solo') slow = Math.max(slow, 0.3);
+    buzz(15);
+  };
+  const recent = d.dodgeAge < 0.9;
+  if (a.distTo(d) > (atk.range || CFG.attack.range)) { if (recent) dodged(); return; }
+  const angTo = Math.atan2(d.x - a.x, d.z - a.z);
+  if (Math.abs(angDiff(angTo, a.yaw)) > (atk.arc || CFG.attack.arcDeg) * DEG) { if (recent) dodged(); return; }
+  const ux = Math.sin(angTo), uz = Math.cos(angTo);
+  if (d.iframe > 0) { dodged(); return; }
+  if (a.parts.head.level >= 2 && Math.random() < CFG.fx.headMiss) { say(`${who}頭暈，揮空了`); floatText(a, 'head', '揮空', '#cccccc'); return; }
+
+  let part = atk.part;
+  const heavy = atk.type === 'heavy';
+  const wasOpen = d.isOpen();
+  const angFrom = Math.atan2(a.x - d.x, a.z - d.z);
+  const fromFront = Math.abs(angDiff(angFrom, d.yaw)) < 65 * DEG;
+  const mine = a.isPlayer || d.isPlayer;
+
+  // 踢擊、盾擊：無法格擋，不造成損傷，打斷對手並扣體力
+  if (atk.special) {
+    const kick = atk.type === 'kick', A = CFG.attack[atk.type], name = kick ? '踢擊' : '盾擊';
+    d.spend(A.drain * (d.state === 'block' ? 1 : 0.6));
+    const kv = kick ? 7.5 : 4.5; d.kb.set(ux * kv, 0, uz * kv);
+    if (!d.isOpen() && d.state !== 'dodge') d.setState('flinch', A.stun);
+    d.flash.torso = 0.14; SFX.hit(false); hitStop(0.06); addShake(0.13);
+    floatText(d, 'torso', name, '#9fd0ff');
+    say(`${who}的${name}打斷了${whom}`, d.isPlayer ? 'bad' : 'good');
+    hurtFx(d, 0.3); buzz(25);
+    return;
+  }
+
+  // 格擋：來自正面的攻擊可被完全抵銷
+  if (d.state === 'block' && fromFront) {
+    if (d.stateT <= CFG.fx.parryWindow) {               // 彈反：剛舉盾就擋下，不耗體力，對手失衡
+      a.setState('stagger', CFG.fx.parryStun);
+      spawnSparks(d.partPos('armL'), 28); SFX.block(); sTone(3300, 0.4, 0.22); hitStop(0.11); addShake(0.16);
+      a.kb.set(-ux * 3, 0, -uz * 3); d.blockHit = 0.3;
+      floatText(d, 'armL', '彈反', '#7fe0ff'); say(`${whom}彈反了${who}的攻擊，${who}失衡`, d.isPlayer ? 'good' : 'bad');
+      if (mine) buzz(40);
+      return;
+    }
+    const cost = atk.power * CFG.stamina.blockRatio * (d.parts.armL.level >= 2 ? CFG.fx.blockHurtMul : 1);
+    if (d.stamina >= cost) {
+      d.spend(cost); d.blockHit = 0.3;
+      say(`${whom}格擋了${who}的攻擊`, d.isPlayer ? 'good' : '');
+      spawnSparks(d.partPos('armL'), 16); SFX.block(); hitStop(heavy ? 0.07 : 0.045); addShake(heavy ? 0.12 : 0.06);
+      d.kb.set(ux * (heavy ? 3.2 : 1.8), 0, uz * (heavy ? 3.2 : 1.8)); a.kb.set(-ux * 1.2, 0, -uz * 1.2);
+      floatText(d, 'armL', '格擋', '#f0d98a'); if (mine) buzz(15);
+      return;
+    }
+    d.stamina = 0; d.regenWait = CFG.stamina.regenDelay;
+    d.setState('stagger', CFG.fx.staggerTime);
+    say(`${whom}的格擋被擊破，失衡`, d.isPlayer ? 'bad' : 'good');
+    spawnSparks(d.partPos('armL'), 24); SFX.guardBreak(); addShake(0.2); floatText(d, 'head', '破防', '#ff9c8a');
+  }
+
+  // 要害：對露出破綻的對手打頭或軀幹，一擊致命
+  if (wasOpen && (part === 'head' || part === 'torso')) { kill(d, a, part, heavy, false); return; }
+
+  // 一般命中：累積部位損傷
+  let p = d.parts[part];
+  if (p.level >= 3 && isLimb(part)) { part = 'torso'; p = d.parts.torso; }
+  const th = CFG.parts[part].th, old = p.level;
+  p.dmg += atk.power;
+  let lv = 0; for (const v of th) if (p.dmg >= v) lv++;
+  p.level = Math.max(old, lv);
+  spawnBlood(d.partPos(part), 6 + p.level * 5 + (heavy ? 6 : 0), ux, uz);
+  d.flash[part] = 0.16;
+  const kbv = heavy ? 5.5 : 2.8; d.kb.set(ux * kbv, 0, uz * kbv);
+  SFX.hit(heavy); hitStop(heavy ? 0.1 : 0.055); addShake(heavy ? 0.24 : 0.1);
+  hurtFx(d, heavy ? 0.9 : 0.55); buzz(heavy ? 55 : 25);
+  const cls = d.isPlayer ? 'bad' : 'good';
+  if (p.level > old) {
+    say(`${who}命中${whom}的${CFG.parts[part].name}：${LEVEL_NAMES[p.level]}`, cls);
+    d.onInjury(part, p.level, heavy);
+    if (p.severed) { say(`${whom}的${CFG.parts[part].name}被斬斷`, 'key'); floatText(d, part, '斬斷', LV_COLOR[3]); addShake(0.15); }
+    else floatText(d, part, `${CFG.parts[part].name} ${LEVEL_NAMES[p.level]}`, LV_COLOR[p.level]);
+  } else {
+    say(`${who}命中${whom}的${CFG.parts[part].name}`, cls);
+  }
+}
+
+function kill(d, a, part, heavy, exec) {
+  if (d.dead) return;
+  spawnBlood(d.partPos(part), 46);
+  floatText(d, 'head', exec ? '處決' : '致命', '#ffd84a');
+  if (part === 'head' && (heavy || exec)) d.sever('head');
+  d.dead = true; d.setState('dead');
+  if (a && !a.isAI) a.cheerT = 2.6;
+  SFX.kill(); hitStop(0.13); slow = 0.75; addShake(0.42); buzz(90); hurtFx(d, 1);
+  const how = exec ? '處決' : `要害命中（${part === 'head' ? '頭頸' : '心臟'}）`;
+  say(`${how}：${d.label}死亡`, 'key');
+}
+
+// ---------------------------------------------------------------------
+// 對戰雙方
+// ---------------------------------------------------------------------
+let player, enemy, enemyCount = 0;
+const ai = { cool: 1.2, mode: 'fight', seenAtk: null, wantBlock: false, strafe: 1, strafeT: 0 };
+function spawnEnemy() {
+  if (enemy) enemy.dispose();
+  enemy = new Fighter(false, 'barbarian', true, 1); F = [player, enemy];
+  const a = player ? player.yaw : 0;
+  let ex = (player ? player.x : 0) + Math.sin(a) * 8, ez = (player ? player.z : -4) + Math.cos(a) * 8;
+  const r = Math.hypot(ex, ez);
+  if (r > CFG.arenaR - 2) { ex = -ex / r * 5; ez = -ez / r * 5; }
+  enemy.root.position.set(ex, 0, ez);
+  enemy.yaw = Math.atan2(player.x - ex, player.z - ez);
+  Object.assign(ai, { cool: 1.2, mode: 'fight', seenAtk: null, wantBlock: false });
+  enemyCount++;
+  say(`第 ${enemyCount} 個敵人上場`);
+}
+function resetAll() {
+  clearEffects();
+  if (player) player.dispose();
+  if (enemy) { enemy.dispose(); enemy = null; }
+  enemyCount = 0; camInit = false; freeze = slow = shake = hurt = 0; buffered = null;
+  NET.remote.q.length = 0; NET.remote.mx = NET.remote.mz = 0; NET.remote.block = NET.remote.sprint = false;
+  if (NET.mode === 'guest') {                  // 挑戰者：自己是蠻族（F[1]），房主是騎士（F[0]）
+    player = new Fighter(true, 'barbarian', false, 1); enemy = new Fighter(false, 'knight', false, 0); F = [enemy, player];
+    player.root.position.set(0, 0, 4); player.yaw = Math.PI; enemy.root.position.set(0, 0, -4); enemy.yaw = 0;
+    camYaw = Math.PI + CFG.camLockOffset;
+    return;
+  }
+  player = new Fighter(true, 'knight', false, 0);
+  player.root.position.set(0, 0, -4); player.yaw = 0; camYaw = CFG.camLockOffset;
+  if (NET.mode === 'host') {
+    enemy = new Fighter(false, 'barbarian', false, 1); F = [player, enemy];
+    enemy.root.position.set(0, 0, 4); enemy.yaw = Math.PI;
+    say('對戰開始', 'key');
+  } else spawnEnemy();
+}
+
+// ---------------------------------------------------------------------
+// 輸入
+// ---------------------------------------------------------------------
+const keys = {};
+let camYaw = 0, camPitch = 0.55, lockOn = true, sel = 1;
+let mouseBlock = false, mouseHeld = false, holdStart = 0, touchBlock = false, buffered = null;
+const joy = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
+const isTouch = () => document.body.classList.contains('touch');
+
+function actDodge(fromBuffer = false) {
+  const [dx, dz] = moveInput();
+  if (NET.mode === 'guest') { NET.send({ t: 'act', k: 'dodge', dx: r3(dx), dz: r3(dz) }); return true; }
+  const ok = player.startDodge(dx, dz);
+  if (!ok && !fromBuffer && !player.dead) buffered = { kind: 'dodge', t: performance.now() };
+  return ok;
+}
+function actExecute() {
+  if (NET.mode === 'guest') { NET.send({ t: 'act', k: 'exec' }); return; }
+  if (!player.startExecute(enemy) && enemy.state === 'dying' && !enemy.dead) say('太遠了，靠近一點再終結');
+}
+function actLock() { lockOn = !lockOn; say(lockOn ? '鎖定敵人' : '解除鎖定'); }
+function actRestart() {                       // 單人：全部重來；對戰：再來一場
+  if (NET.mode === 'guest') { NET.send({ t: 'act', k: 'rematch' }); say('已向房主要求再來一場'); return; }
+  if (NET.mode === 'host') NET.round++;
+  resetAll();
+}
+function actNext() {
+  if (NET.mode !== 'solo') return;
+  if (enemy.dead || enemy.state === 'dying') { if (!enemy.dead) say('你放過了敵人'); spawnEnemy(); }
+  else say('敵人還能戰鬥');
+}
+function actRest() {
+  if (player.dead || NET.mode !== 'solo') return;
+  if (enemy.dead || enemy.state === 'dying') { player.initState(); say('休息完畢，傷勢與疲勞已恢復', 'good'); }
+  else say('戰鬥中無法休息');
+}
+
+function playerAttack(type, fromBuffer = false) {
+  const p = player; if (p.dead) return false;
+  if (NET.mode === 'guest') { NET.send({ t: 'act', k: type, part: PART_KEYS[sel] }); return true; }
+  const oldYaw = p.yaw;
+  if (!enemy.dead && (lockOn || p.distTo(enemy) < 4.5)) p.yaw = Math.atan2(enemy.x - p.x, enemy.z - p.z);
+  else p.yaw = camYaw;
+  let t = type; const opt = {};
+  if (type === 'light' && p.state === 'block' && p.hasShield()) t = 'bash';       // 格擋中出手：盾擊
+  else if (type === 'light' && p.sprinting) opt.dash = true;                      // 奔跑中出手：衝刺突刺
+  const ok = p.startAttack(t, PART_KEYS[sel], enemy, opt);
+  if (!ok) { p.yaw = oldYaw; if (!fromBuffer) buffered = { kind: type, t: performance.now() }; }   // 還不能出招：先存起來
+  return ok;
+}
+function moveInput() {
+  let f = 0, r = 0;
+  if (keys.KeyW) f += 1; if (keys.KeyS) f -= 1; if (keys.KeyD) r += 1; if (keys.KeyA) r -= 1;
+  // 鎖定時以「朝向敵人」為前方，推前就是靠近敵人
+  const my = lockOn && enemy && !enemy.dead ? Math.atan2(enemy.x - player.x, enemy.z - player.z) : camYaw;
+  const fx = Math.sin(my), fz = Math.cos(my), rx = -fz, rz = fx;
+  f += joy.y; r += joy.x;
+  let dx = fx * f + rx * r, dz = fz * f + rz * r;
+  const len = Math.hypot(dx, dz);
+  if (len > 1) { dx /= len; dz /= len; }
+  return [dx, dz, len > 0.15];
+}
+window.addEventListener('keydown', e => {
+  if (['Tab', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  audioInit();
+  keys[e.code] = true;
+  switch (e.code) {
+    case 'KeyJ': playerAttack('light'); break;
+    case 'KeyK': playerAttack('heavy'); break;
+    case 'KeyC': playerAttack('kick'); break;
+    case 'Space': actDodge(); break;
+    case 'KeyM': muted = !muted; say(muted ? '已靜音' : '音效開啟'); break;
+    case 'KeyF': actExecute(); break;
+    case 'Tab': actLock(); break;
+    case 'KeyQ': sel = (sel + PART_KEYS.length - 1) % PART_KEYS.length; break;
+    case 'KeyE': sel = (sel + 1) % PART_KEYS.length; break;
+    case 'KeyR': actRestart(); break;
+    case 'KeyN': actNext(); break;
+    case 'KeyH': actRest(); break;
+    default:
+      if (/^Digit[1-6]$/.test(e.code)) sel = Number(e.code.slice(5)) - 1;
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseBlock = false; mouseHeld = false; });
+window.addEventListener('pointerdown', audioInit, { passive: true });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('mousedown', e => {
+  if (isTouch()) return;
+  if (document.pointerLockElement !== canvas) {
+    try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) { /* 沒有滑鼠鎖定也能玩 */ }
+  }
+  if (e.button === 0) { mouseHeld = true; holdStart = performance.now(); playerAttack('light'); }
+  if (e.button === 2) mouseBlock = true;
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) mouseHeld = false;
+  if (e.button === 2) mouseBlock = false;
+});
+window.addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== canvas) return;
+  if (!(lockOn && !enemy.dead)) camYaw -= e.movementX * 0.0025;
+  camPitch = clamp(camPitch + e.movementY * 0.002, 0.05, 1.0);
+});
+window.addEventListener('wheel', e => {
+  sel = (sel + (e.deltaY > 0 ? 1 : PART_KEYS.length - 1)) % PART_KEYS.length;
+}, { passive: true });
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// 觸控：左下搖桿移動、右下按鈕出招、右半邊拖曳轉鏡頭
+if (window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) document.body.classList.add('touch');
+window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
+{
+  const $ = id => document.getElementById(id);
+  const jz = $('joyZone'), base = $('joyBase'), knob = $('joyKnob'), lz = $('lookZone');
+  jz.addEventListener('pointerdown', e => {
+    if (joy.id !== null) return;
+    joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY;
+    try { jz.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    base.style.display = 'block'; base.style.left = (e.clientX - 55) + 'px'; base.style.top = (e.clientY - 55) + 'px';
+    knob.style.transform = ''; e.preventDefault();
+  });
+  jz.addEventListener('pointermove', e => {
+    if (e.pointerId !== joy.id) return;
+    let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const l = Math.hypot(dx, dy), R = 50;
+    if (l > R) { dx *= R / l; dy *= R / l; }
+    joy.x = dx / R; joy.y = -dy / R; knob.style.transform = `translate(${dx}px,${dy}px)`;
+  });
+  const joyEnd = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; base.style.display = 'none'; };
+  jz.addEventListener('pointerup', joyEnd); jz.addEventListener('pointercancel', joyEnd);
+  const look = { id: null, x: 0, y: 0 };
+  lz.addEventListener('pointerdown', e => {
+    if (look.id !== null) return;
+    look.id = e.pointerId; look.x = e.clientX; look.y = e.clientY;
+    try { lz.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    e.preventDefault();
+  });
+  lz.addEventListener('pointermove', e => {
+    if (e.pointerId !== look.id) return;
+    if (!(lockOn && !enemy.dead)) camYaw -= (e.clientX - look.x) * 0.006;
+    camPitch = clamp(camPitch + (e.clientY - look.y) * 0.004, 0.05, 1.0);
+    look.x = e.clientX; look.y = e.clientY;
+  });
+  const lookEnd = e => { if (e.pointerId === look.id) look.id = null; };
+  lz.addEventListener('pointerup', lookEnd); lz.addEventListener('pointercancel', lookEnd);
+  const tap = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
+  tap('bLight', () => playerAttack('light'));
+  tap('bHeavy', () => playerAttack('heavy'));
+  tap('bDodge', () => actDodge());
+  tap('bKick', () => playerAttack('kick'));
+  const help = $('help');
+  tap('bMoves', () => help.classList.toggle('show'));
+  help.addEventListener('pointerdown', () => help.classList.remove('show'));
+  tap('bExec', () => actExecute());
+  tap('bLock', () => actLock()); tap('bNext', () => actNext()); tap('bRest', () => actRest()); tap('bReset', () => actRestart());
+  const bb = $('bBlock');
+  bb.addEventListener('pointerdown', e => {
+    e.preventDefault(); touchBlock = true; bb.classList.add('on');
+    try { bb.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+  });
+  const blockEnd = () => { touchBlock = false; bb.classList.remove('on'); };
+  bb.addEventListener('pointerup', blockEnd); bb.addEventListener('pointercancel', blockEnd);
+}
+
+// ---------------------------------------------------------------------
+// 玩家與敵人的控制
+// ---------------------------------------------------------------------
+function controlPlayer(dt) {
+  const p = player; p.moveAmt = 0; p.sprinting = false;
+  if (p.dead) return;
+  if (mouseHeld && (performance.now() - holdStart) / 1000 >= CFG.attack.holdForHeavy) { mouseHeld = false; p.upgradeHeavy(); }
+  if (buffered) {                                         // 預存的指令：一能動就執行
+    if ((performance.now() - buffered.t) / 1000 > CFG.attack.buffer) buffered = null;
+    else if (buffered.kind === 'dodge' ? actDodge(true) : playerAttack(buffered.kind, true)) buffered = null;
+  }
+  const wantBlock = !!keys.KeyL || mouseBlock || touchBlock;
+  if (p.state === 'idle' && wantBlock && p.canBlock()) p.setState('block');
+  else if (p.state === 'block' && !wantBlock) p.setState('idle');
+  const [dx, dz, moving] = moveInput();
+  const mobile = p.state === 'idle' || p.state === 'block' || p.state === 'attack';
+  if (moving && mobile) p.move(dx, dz, dt, !!(keys.ShiftLeft || keys.ShiftRight));
+  if (p.state === 'idle' || p.state === 'block' || (p.state === 'attack' && p.stateT < p.atk.wind * CFG.attack.commitAt)) {
+    if (lockOn && !enemy.dead) p.yaw = turnToward(p.yaw, Math.atan2(enemy.x - p.x, enemy.z - p.z), 10 * dt);
+    else if (moving && p.state !== 'attack') p.yaw = turnToward(p.yaw, Math.atan2(dx, dz), 10 * dt);
+  }
+}
+// 房主端：把挑戰者送來的操作套用到對方角色上（規則和本機玩家完全相同）
+const ACTS = ['light', 'heavy', 'kick', 'dodge', 'exec', 'up', 'rematch'];
+function doRemoteAct(f, o, a) {
+  switch (a.k) {
+    case 'dodge': return f.startDodge(a.dx, a.dz);
+    case 'exec': f.startExecute(o); return true;
+    case 'up': f.upgradeHeavy(); return true;
+    case 'rematch': if (player.dead || enemy.dead) { NET.round++; resetAll(); } return true;
+    default: {
+      let t = a.k; const opt = {};
+      if (t === 'light' && f.state === 'block' && f.hasShield()) t = 'bash';
+      else if (t === 'light' && f.sprinting) opt.dash = true;
+      const oldYaw = f.yaw;
+      if (!o.dead) f.yaw = Math.atan2(o.x - f.x, o.z - f.z);
+      const ok = f.startAttack(t, a.part, o, opt);
+      if (!ok) f.yaw = oldYaw;
+      return ok;
+    }
+  }
+}
+function controlRemote(dt) {
+  const f = enemy, o = player, r = NET.remote;
+  f.moveAmt = 0;
+  if (f.dead) { r.q = r.q.filter(a => a.k === 'rematch'); if (r.q.length) doRemoteAct(f, o, r.q.shift()); return; }
+  while (r.q.length) {                                   // 指令預存：一能動就執行，過期就丟掉
+    const a = r.q[0];
+    if (performance.now() - a.at > CFG.attack.buffer * 1000) { r.q.shift(); continue; }
+    if (doRemoteAct(f, o, a)) r.q.shift(); else break;
+    if (f !== enemy) return;                             // 再來一場時角色已重建
+  }
+  f.sprinting = false;
+  if (f.state === 'idle' && r.block && f.canBlock()) f.setState('block');
+  else if (f.state === 'block' && !r.block) f.setState('idle');
+  let dx = r.mx, dz = r.mz; const len = Math.hypot(dx, dz);
+  if (len > 1) { dx /= len; dz /= len; }
+  if (len > 0.15 && (f.state === 'idle' || f.state === 'block' || f.state === 'attack')) f.move(dx, dz, dt, r.sprint);
+  if (!o.dead && (f.state === 'idle' || f.state === 'block' || (f.state === 'attack' && f.stateT < f.atk.wind * CFG.attack.commitAt))) {
+    f.yaw = turnToward(f.yaw, Math.atan2(o.x - f.x, o.z - f.z), 10 * dt);
+  }
+}
+function pickPart() {
+  const w = CFG.ai.aimWeights; let total = 0;
+  for (const k of PART_KEYS) total += w[k];
+  let r = Math.random() * total;
+  for (const k of PART_KEYS) { r -= w[k]; if (r <= 0) return k; }
+  return 'torso';
+}
+function controlEnemy(dt) {
+  const e = enemy, p = player; e.moveAmt = 0;
+  if (e.dead || e.state === 'dying') return;
+  const dx = p.x - e.x, dz = p.z - e.z, dist = Math.hypot(dx, dz) || 1e-6;
+  const ux = dx / dist, uz = dz / dist;
+  if (e.state === 'idle' || e.state === 'block' || (e.state === 'attack' && e.stateT < e.atk.wind * CFG.attack.commitAt)) {
+    e.yaw = turnToward(e.yaw, Math.atan2(dx, dz), 6 * dt);
+  }
+  if (!e.canAct()) return;
+  const unblock = () => { if (e.state === 'block') e.setState('idle'); };
+  if (p.dead) { unblock(); return; }
+  if (!e.hasWeapon) { unblock(); e.move(-ux, -uz, dt, false); return; }          // 沒武器：逃跑
+  if (p.state === 'dying') {                                                      // 處決瀕死的玩家
+    unblock();
+    if (dist > 1.7) e.move(ux, uz, dt, false); else e.startExecute(p);
+    return;
+  }
+  const cap = e.staCap;
+  if (ai.mode === 'fight' && e.stamina < cap * 0.22) ai.mode = 'recover';
+  if (ai.mode === 'recover' && e.stamina > cap * 0.65) ai.mode = 'fight';
+  // 對玩家的出手做反應
+  const incoming = p.state === 'attack' && p.atk && !p.atk.hitDone && dist < CFG.attack.range + 0.6;
+  if (incoming) {
+    if (ai.seenAtk !== p.atk) {
+      ai.seenAtk = p.atk;
+      ai.wantBlock = Math.random() < CFG.ai.blockChance && e.canBlock() && e.stamina > 8;
+      if (!ai.wantBlock && !p.atk.special && Math.random() < CFG.ai.dodgeChance && e.stamina > 25) { unblock(); if (e.startDodge(-ux, -uz)) return; }
+    }
+  } else ai.wantBlock = false;
+  if (ai.wantBlock) { if (e.state === 'idle') e.setState('block'); return; }
+  unblock();
+  ai.cool -= dt;
+  if (ai.mode === 'recover') { if (dist < 5) e.move(-ux, -uz, dt, false); return; } // 後退喘息
+  if (dist > CFG.ai.engage) { e.move(ux, uz, dt, false); return; }
+  ai.strafeT -= dt;
+  if (ai.strafeT <= 0) { ai.strafeT = rand(1, 2.5); ai.strafe = Math.random() < 0.5 ? -1 : 1; }
+  if (ai.cool > 0) { e.move(-uz * ai.strafe * 0.5, ux * ai.strafe * 0.5, dt, false); return; }
+  const next = () => { ai.cool = Math.random() < CFG.ai.comboChance ? 0.05 : rand(CFG.ai.coolMin, CFG.ai.coolMax); };
+  if (p.state === 'block' && !p.isOpen() && Math.random() < CFG.ai.kickChance && e.startAttack('kick', 'torso', p)) { next(); return; }   // 對手一直舉盾就踢
+  const type = Math.random() < CFG.ai.heavyChance ? 'heavy' : 'light';
+  const part = p.isOpen() ? 'head' : pickPart();
+  if (e.startAttack(type, part, p)) next();
+}
+function constrain() {
+  for (const f of [player, enemy]) {
+    const r = Math.hypot(f.x, f.z), max = CFG.arenaR - 0.5;
+    if (r > max) { f.root.position.x *= max / r; f.root.position.z *= max / r; }
+  }
+  if (player.dead || enemy.dead) return;
+  const dx = enemy.x - player.x, dz = enemy.z - player.z, d = Math.hypot(dx, dz), min = 1.2;
+  if (d < min && d > 1e-4) {
+    const push = (min - d) / 2;
+    player.root.position.x -= dx / d * push; player.root.position.z -= dz / d * push;
+    enemy.root.position.x += dx / d * push; enemy.root.position.z += dz / d * push;
+  }
+}
+
+// ---------------------------------------------------------------------
+// 介面
+// ---------------------------------------------------------------------
+const DOLL_FILL = ['#d9d8cf', '#e6c94b', '#e07b2a', '#7a1010'];
+const DOLL_MARK = ['', '輕', '重', '殘'];
+function makeDoll(svg, mirror, onPick) {
+  // mirror：敵人面向我們，他的右手在畫面左側
+  const xR = mirror ? 4 : 44, xL = mirror ? 44 : 4, lR = mirror ? 18 : 31, lL = mirror ? 31 : 18;
+  const rects = { head: [22, 2, 16, 16], torso: [18, 20, 24, 34], armR: [xR, 20, 12, 34], armL: [xL, 20, 12, 34],
+    legR: [lR, 56, 11, 40], legL: [lL, 56, 11, 40] };
+  const ns = 'http://www.w3.org/2000/svg', el = {};
+  for (const k of PART_KEYS) {
+    const [x, y, w, h] = rects[k];
+    const r = document.createElementNS(ns, 'rect');
+    r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', w); r.setAttribute('height', h); r.setAttribute('rx', 2);
+    const t = document.createElementNS(ns, 'text');
+    t.setAttribute('x', x + w / 2); t.setAttribute('y', y + h / 2);
+    svg.appendChild(r); svg.appendChild(t); el[k] = { r, t };
+    if (onPick) r.addEventListener('pointerdown', e => { e.preventDefault(); onPick(k); });
+  }
+  return function update(parts, selected) {
+    for (const k of PART_KEYS) {
+      const p = parts[k], { r, t } = el[k];
+      r.setAttribute('fill', DOLL_FILL[p.level]);
+      r.setAttribute('fill-opacity', p.severed ? 0.35 : 1);
+      r.setAttribute('stroke', k === selected ? '#ffffff' : '#2a2a2a');
+      r.setAttribute('stroke-width', k === selected ? 2.4 : 0.8);
+      r.setAttribute('stroke-dasharray', p.severed ? '3 2' : '');
+      t.textContent = p.severed ? '斷' : DOLL_MARK[p.level];
+      t.setAttribute('fill', p.level >= 3 ? '#ffffff' : '#222222');
+    }
+  };
+}
+const updFoeDoll = makeDoll(document.getElementById('foeDoll'), true, k => { sel = PART_KEYS.indexOf(k); });
+const updMeDoll = makeDoll(document.getElementById('meDoll'), false);
+const barFill = document.getElementById('barFill'), barLost = document.getElementById('barLost');
+const bExec = document.getElementById('bExec'), bNext = document.getElementById('bNext'), bRest = document.getElementById('bRest'), bLock = document.getElementById('bLock');
+const tele = document.getElementById('tele'), teleRing = document.getElementById('teleRing'), teleTxt = document.getElementById('teleTxt'), teleSub = document.getElementById('teleSub');
+const staText = document.getElementById('staText'), aimEl = document.getElementById('aim'), banner = document.getElementById('banner');
+
+const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial({ color: 0xffd84a }));
+scene.add(marker);
+
+function updateHud() {
+  const S = CFG.stamina, p = player, e = enemy;
+  updFoeDoll(e.parts, PART_KEYS[sel]);
+  // 敵人出招預警：頭上的圓環轉滿一圈時命中，顏色代表招式，並標出瞄準你的哪個部位
+  const ea = e.atk; let aimedAtMe = null;
+  if (!e.dead && !p.dead && e.state === 'attack' && ea && !ea.hitDone) {
+    const prog = clamp(e.stateT / ea.wind, 0, 1), left = ea.wind - e.stateT;
+    const col = ea.special ? '#c09bff' : ea.type === 'heavy' ? '#ff5040' : '#ffd84a';
+    const parryNow = !ea.special && left <= CFG.fx.parryWindow;
+    projV.set(e.x, 2.05, e.z).project(camera);
+    const x = (projV.x * 0.5 + 0.5) * window.innerWidth, y = (-projV.y * 0.5 + 0.5) * window.innerHeight;
+    tele.style.display = projV.z > 1 ? 'none' : 'block';
+    tele.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
+    teleRing.style.background = `conic-gradient(${parryNow ? '#ffffff' : col} ${prog * 360}deg, rgba(0,0,0,0.6) 0)`;
+    teleTxt.textContent = ea.type === 'kick' ? '踢' : ea.type === 'bash' ? '盾' : ea.type === 'heavy' ? '重' : '輕';
+    teleTxt.style.color = col; teleSub.style.color = col;
+    teleSub.textContent = ea.special ? '無法格擋，用閃避' : `瞄準你的${CFG.parts[ea.part].name}`;
+    if (!ea.special) aimedAtMe = ea.part;
+  } else tele.style.display = 'none';
+  updMeDoll(p.parts, aimedAtMe);
+  const cap = p.staCap;
+  barFill.style.width = (p.stamina / S.max * 100) + '%';
+  barLost.style.width = ((S.max - cap) / S.max * 100) + '%';
+  barFill.className = p.stamina <= 0.5 ? 'zero' : p.stamina < cap * S.lowRatio ? 'low' : '';
+  staText.textContent = `${Math.round(p.stamina)} / ${Math.round(cap)}` + (isTouch() ? '' : '（疲勞使上限下降）');
+  aimEl.innerHTML = `瞄準：<b>${CFG.parts[PART_KEYS[sel]].name}</b>${lockOn ? '' : '（未鎖定）'}`;
+  const tc = isTouch();
+  let msg = '';
+  const net = NET.mode !== 'solo';
+  if (net && p.dead) msg = tc ? '你輸了\n點上方「重來」再戰' : '你輸了\n按 R 再來一場';
+  else if (net && e.dead) msg = tc ? '你贏了\n點上方「重來」再戰' : '你贏了\n按 R 再來一場';
+  else if (net && e.state === 'dying') msg = p.distTo(e) < 2.1 ? (tc ? '點「終結」' : '按 F 終結') : '對手瀕死\n靠近後終結';
+  else if (p.dead) msg = tc ? '你死了\n點上方「重來」' : '你死了\n按 R 重新開始';
+  else if (e.dead) msg = tc ? '敵人已死\n點「下一個」迎戰，或先「休息」' : '敵人已死\n按 N 迎戰下一個敵人，按 H 先休息治療';
+  else if (p.state === 'dying') msg = '你已瀕死，無法行動';
+  else if (e.state === 'dying') msg = p.distTo(e) < 2.1 ? (tc ? '點「終結」' : '按 F 終結')
+    : (tc ? '敵人瀕死\n靠近後點「終結」，或點「下一個」放過他' : '敵人瀕死\n靠近按 F 終結，或按 N 放過他');
+  else if (p.state === 'exhausted') msg = '力竭！';
+  else if (e.isOpen()) msg = '破綻！瞄準頭或軀幹';
+  banner.textContent = msg;
+  if (tc) {
+    const over = e.dead || e.state === 'dying';
+    bExec.style.display = !e.dead && e.state === 'dying' && !p.dead ? '' : 'none';
+    bNext.style.display = over && !p.dead && !net ? '' : 'none';
+    bRest.style.display = over && !p.dead && !net ? '' : 'none';
+    bLock.textContent = lockOn ? '鎖定中' : '未鎖定';
+  }
+  marker.visible = !e.dead && e.isOpen();
+  if (marker.visible) {
+    marker.position.set(e.x, e.state === 'dying' ? 1.9 : e.state === 'down' ? 1.0 : 2.3, e.z);
+    marker.rotation.y += 0.08;
+    marker.material.color.setHex(e.state === 'dying' ? 0xff5040 : 0xffd84a);
+  }
+}
+
+const hurtEl = document.getElementById('hurt');
+// 瞄準部位發亮、受擊部位閃白
+function applyGlow(raw) {
+  const pulse = 0.07 + Math.sin(performance.now() / 160) * 0.04;
+  for (const f of [player, enemy]) for (const k of PART_KEYS) {
+    if (f.flash[k] > 0) f.flash[k] -= raw;
+    const w = f.flash[k] > 0 ? Math.min(1, f.flash[k] / 0.16) * 0.85 : 0;
+    const aim = f === enemy && !enemy.dead && k === PART_KEYS[sel] ? pulse : 0;
+    for (const pm of f.partMats[k]) pm.m.emissive.setRGB(w + aim, w + aim * 0.85, w);
+  }
+  // 敵人預備出招時武器發紅光
+  const ea = enemy.atk, wm = enemy.weapon && enemy.weapon.material;
+  if (wm) { const g = !enemy.dead && enemy.state === 'attack' && ea && !ea.hitDone ? clamp(enemy.stateT / ea.wind, 0, 1) : 0; wm.emissive.setRGB(g * 1.2, g * 0.15, g * 0.05); }
+  if (hurt > 0) hurt = Math.max(0, hurt - raw * 1.6);
+  hurtEl.style.opacity = hurt;
+}
+const camPos = new THREE.Vector3(); let camInit = false;
+function updateCamera(dt, raw) {
+  const p = player;
+  if (lockOn && !enemy.dead) camYaw = turnToward(camYaw, Math.atan2(enemy.x - p.x, enemy.z - p.z) + CFG.camLockOffset, 5 * dt);
+  else { if (keys.ArrowLeft) camYaw += 2.2 * dt; if (keys.ArrowRight) camYaw -= 2.2 * dt; }
+  if (keys.ArrowUp) camPitch = clamp(camPitch + dt, 0.05, 1.0);
+  if (keys.ArrowDown) camPitch = clamp(camPitch - dt, 0.05, 1.0);
+  const fx = Math.sin(camYaw), fz = Math.cos(camYaw), rx = -fz, rz = fx, d = camera.aspect < 1 ? 7.6 : 5.8;
+  const back = Math.cos(camPitch) * d, up = Math.sin(camPitch) * d;
+  const side = camera.aspect < 1 ? 0.5 : 1.0;
+  projV.set(p.x - fx * back + rx * side, 1.5 + up, p.z - fz * back + rz * side);
+  if (!camInit) { camPos.copy(projV); camInit = true; } else camPos.lerp(projV, 1 - Math.exp(-raw * 14));
+  if (shake > 0) shake = Math.max(0, shake - raw * 1.6);
+  const sh = shake * shake * 1.6;
+  camera.position.set(camPos.x + rand(-sh, sh), camPos.y + rand(-sh, sh), camPos.z + rand(-sh, sh));
+  camera.lookAt(p.x + fx * 2.2, 1.1, p.z + fz * 2.2);
+}
+
+// ---------------------------------------------------------------------
+// 主迴圈
+// ---------------------------------------------------------------------
+function step(dt, raw = dt) {
+  controlPlayer(dt);
+  player.update(dt);
+  if (NET.mode === 'host') controlRemote(dt); else controlEnemy(dt);
+  enemy.update(dt);
+  constrain();
+  updateEffects(dt);
+  player.pose(dt); enemy.pose(dt);
+  updateCamera(dt, raw);
+  updateHud();
+  applyGlow(raw);
+  updateFloats(raw);
+}
+
+// ---- 房主 → 挑戰者：每秒 30 次送出雙方角色的狀態，加上這段時間發生的特效事件 ----
+function snapFighter(f) {
+  const a = f.atk;
+  return { x: r3(f.x), z: r3(f.z), yaw: r3(f.yaw), st: f.state, t: r3(f.stateT), d: r3(f.stateDur),
+    sta: r3(f.stamina), max: r3(f.maxStamina), lv: PART_KEYS.map(k => f.parts[k].level + (f.parts[k].severed ? 10 : 0)),
+    atk: a ? { type: a.type, part: a.part, wind: r3(a.wind), recover: r3(a.recover), anim: a.anim, hitDone: a.hitDone, special: !!a.special } : null,
+    off: f.offhand, wp: f.hasWeapon, sh: !!(f.shield && f.shield.visible), dead: f.dead,
+    mv: r3(f.moveAmt), mx: r3(f.moveX), mz: r3(f.moveZ), fa: f.flinchAnim, da: f.deathAnim, bh: r3(f.blockHit), ch: r3(f.cheerT),
+    dd: [r3(f.dodgeDir.x), r3(f.dodgeDir.z)] };
+}
+function hostTick(raw) {
+  if (NET.mode !== 'host' || !NET.peer) return;
+  NET.acc += raw;
+  if (NET.acc < 1 / 30) return;
+  NET.acc = 0;
+  NET.send({ t: 's', r: NET.round, f: [snapFighter(F[0]), snapFighter(F[1])], ev: NET.ev });
+  NET.ev = [];
+}
+// ---- 挑戰者：套用房主送來的狀態 ----
+function applyFighter(f, s) {
+  f.net = { x: s.x, z: s.z };
+  if (!f.netInit) { f.netInit = true; f.root.position.set(s.x, 0, s.z); }
+  f.yaw = s.yaw; f.state = s.st; f.stateT = s.t; f.stateDur = s.d; f.stamina = s.sta; f.maxStamina = s.max;
+  f.atk = s.atk; f.dead = s.dead; f.moveAmt = s.mv; f.moveX = s.mx; f.moveZ = s.mz;
+  f.flinchAnim = s.fa; f.deathAnim = s.da; f.cheerT = s.ch; f.dodgeDir.set(s.dd[0], 0, s.dd[1]);
+  if (s.bh > f.blockHit + 0.1) f.blockHit = s.bh;
+  PART_KEYS.forEach((k, i) => {
+    const p = f.parts[k], v = s.lv[i];
+    p.level = v % 10;
+    if (v >= 10 && !p.severed) { p.severed = true; f.severVisual(k); }
+  });
+  if (s.off !== f.offhand) { f.offhand = s.off; (s.off ? f.slotL : f.slotR).add(f.weapon); }
+  f.hasWeapon = s.wp; f.weapon.visible = s.wp; if (f.shield) f.shield.visible = s.sh;
+}
+const FLIP = { good: 'bad', bad: 'good' };
+function playEvent(e) {
+  const [k, a, b, c, d] = e;
+  switch (k) {
+    case 'say': say(a, FLIP[b] || b); break;                         // 好壞是房主視角，這裡要反過來
+    case 'ft': if (F[a]) floatText(F[a], b, c, d); break;
+    case 'bl': spawnBlood(new THREE.Vector3(a[0], a[1], a[2]), Math.min(60, b), c, d); break;
+    case 'sp': spawnSparks(new THREE.Vector3(a[0], a[1], a[2]), Math.min(40, b)); break;
+    case 'sh': addShake(a); break;
+    case 'bz': buzz(a); break;
+    case 'hu': if (F[a]) hurtFx(F[a], b); break;
+    case 'te': if (F[a]) teleFx(F[a], b); break;
+    case 'sx': if (SFX_RAW[a] && a !== 'telegraph') SFX_RAW[a](b, c); break;
+  }
+}
+function applySnapshot(m) {
+  if (!Array.isArray(m.f) || m.f.length !== 2) return;
+  if (m.r !== NET.lastRound) { NET.lastRound = m.r; NET.mode = 'guest'; resetAll(); showMenu(null); say('對戰開始', 'key'); }
+  applyFighter(F[0], m.f[0]); applyFighter(F[1], m.f[1]);
+  if (Array.isArray(m.ev)) for (const e of m.ev) if (Array.isArray(e)) playEvent(e);
+}
+function stepGuest(raw) {
+  const [dx, dz, moving] = moveInput();
+  if (mouseHeld && (performance.now() - holdStart) / 1000 >= CFG.attack.holdForHeavy) { mouseHeld = false; NET.send({ t: 'act', k: 'up' }); }
+  NET.acc += raw;
+  if (NET.acc >= 1 / 30) {
+    NET.acc = 0;
+    NET.send({ t: 'in', mx: moving ? r3(dx) : 0, mz: moving ? r3(dz) : 0,
+      block: !!keys.KeyL || mouseBlock || touchBlock, sprint: !!(keys.ShiftLeft || keys.ShiftRight) });
+  }
+  const k = 1 - Math.exp(-raw * 20);
+  for (const f of [player, enemy]) {
+    f.stateT += raw;
+    if (f.net) { f.root.position.x = lerp(f.root.position.x, f.net.x, k); f.root.position.z = lerp(f.root.position.z, f.net.z, k); }
+  }
+  updateEffects(raw);
+  player.pose(raw); enemy.pose(raw);
+  updateCamera(raw, raw);
+  updateHud();
+  applyGlow(raw);
+  updateFloats(raw);
+}
+
+// ---- 連線與選單 ----
+const $id = id => document.getElementById(id);
+const menuEl = $id('menu');
+let paused = true;
+function showMenu(which) {                  // which：'main'、'lobby'、'join'，或 null 關閉選單開始遊戲
+  menuEl.style.display = which ? 'flex' : 'none';
+  paused = !!which;
+  for (const k of ['main', 'lobby', 'join']) $id('menu' + k[0].toUpperCase() + k.slice(1)).hidden = k !== which;
+}
+function netClose() { const ws = NET.ws; NET.ws = null; NET.peer = false; NET.rec = false; NET.ev = []; if (ws) { ws.onclose = null; try { ws.close(); } catch (err) { /* 已關閉 */ } } }
+function netOpen(role, onMsg, onClose) {
+  netClose();
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=${role}`);
+  NET.ws = ws;
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m && typeof m === 'object') onMsg(m); };
+  ws.onclose = () => { if (NET.ws === ws) { NET.ws = null; onClose(); } };
+}
+const num = (v, lim) => (Number.isFinite(+v) ? clamp(+v, -lim, lim) : 0);
+function backToSolo() { NET.mode = 'solo'; resetAll(); }
+function startHost() {
+  showMenu('lobby'); $id('lobbyState').textContent = '等待對手加入…';
+  fetch('/info').then(r => r.json()).then(info => {
+    const ips = info.ips && info.ips.length ? info.ips : [location.hostname];
+    const urlEl = $id('lobbyUrl'); urlEl.textContent = '';
+    const pick = i => {
+      const url = `http://${ips[i]}:${info.port}/?join`;
+      const q = qrcode(0, 'M'); q.addData(url); q.make();
+      $id('qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+      [...urlEl.children].forEach((c, j) => c.classList.toggle('on', j === i));
+    };
+    ips.forEach((ip, i) => { const sp = document.createElement('span'); sp.textContent = `http://${ip}:${info.port}/?join`; sp.addEventListener('click', () => pick(i)); urlEl.appendChild(sp); });
+    pick(0);
+  }).catch(() => { $id('lobbyState').textContent = '讀不到區網位址'; });
+  netOpen('host', m => {
+    if (m.t === '_peer') {
+      if (m.on) { NET.mode = 'host'; NET.peer = true; NET.rec = true; NET.ev = []; NET.round++; resetAll(); showMenu(null); }
+      else { NET.peer = false; NET.rec = false; backToSolo(); showMenu('lobby'); $id('lobbyState').textContent = '對手離線了，等待新的對手加入…'; }
+    } else if (m.t === 'in') {
+      const r = NET.remote; r.mx = num(m.mx, 1); r.mz = num(m.mz, 1); r.block = !!m.block; r.sprint = !!m.sprint;
+    } else if (m.t === 'act' && ACTS.includes(m.k) && NET.remote.q.length < 4) {
+      NET.remote.q.push({ k: m.k, part: PART_KEYS.includes(m.part) ? m.part : 'torso', dx: num(m.dx, 1), dz: num(m.dz, 1), at: performance.now() });
+    }
+  }, () => { backToSolo(); showMenu('main'); $id('mNote').textContent = '和伺服器的連線中斷了。'; });
+}
+function startJoin() {
+  showMenu('join'); $id('joinState').textContent = '連線中…';
+  NET.lastRound = -1;
+  netOpen('guest', m => {
+    if (m.t === '_nohost') $id('joinState').textContent = '還沒有人開房。請房主先按「開房對戰」，再重新連線。';
+    else if (m.t === '_full') $id('joinState').textContent = '房間已經有挑戰者了。';
+    else if (m.t === '_peer' && m.on) $id('joinState').textContent = '已連上房主，準備開始…';
+    else if (m.t === '_peer' && !m.on) { backToSolo(); showMenu('join'); $id('joinState').textContent = '房主離線了。'; }
+    else if (m.t === 's') applySnapshot(m);
+  }, () => { if (NET.mode === 'guest') { backToSolo(); showMenu('join'); $id('joinState').textContent = '連線中斷了。'; } });
+}
+$id('mSolo').addEventListener('click', () => { netClose(); backToSolo(); showMenu(null); });
+$id('mHost').addEventListener('click', startHost);
+$id('mBack').addEventListener('click', () => { netClose(); backToSolo(); showMenu('main'); });
+$id('mRetry').addEventListener('click', startJoin);
+$id('mJoinSolo').addEventListener('click', () => { netClose(); backToSolo(); showMenu(null); });
+let last = performance.now(), running = true;
+function frame(now) {
+  if (!running) return;
+  const raw = Math.min(0.05, (now - last) / 1000); last = now;
+  if (paused) { /* 選單開著：畫面停住 */ }
+  else if (NET.mode === 'guest') stepGuest(raw);
+  else {
+    let dt = raw;
+    if (freeze > 0) { freeze -= raw; dt = 0; }             // 命中停頓
+    else if (slow > 0) { slow -= raw; dt = raw * 0.3; }    // 擊殺慢動作
+    step(dt, raw);
+    hostTick(raw);
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+await loadAssets();
+resetAll();
+step(0); 
+document.getElementById('loading').remove();
+// 有遊戲伺服器（App 內建或 server.mjs）才能開房；網址帶 ?join 代表是掃碼進來的挑戰者
+$id('mHost').disabled = true;
+fetch('/info').then(r => r.json()).then(info => {
+  if (!info || !info.fight) throw new Error('not a game server');
+  NET.server = true; $id('mHost').disabled = false;
+}).catch(() => { $id('mNote').textContent = '開房對戰要從 App 或區網伺服器開啟這個頁面。'; });
+if (/[?&]join\b/.test(location.search)) startJoin(); else showMenu('main');
+say(isTouch() ? '左下拖曳移動，右下按鈕出招；點右上角人形的部位切換瞄準'
+  : '點一下畫面可用滑鼠操作；也可以只用鍵盤（J 輕攻擊、K 重攻擊、L 格擋）');
+requestAnimationFrame(frame);
+
+// 除錯與測試用
+window.__game = {
+  CFG, PART_KEYS, step, resolveHit,
+  get player() { return player; }, get enemy() { return enemy; },
+  render() { renderer.render(scene, camera); },
+  renderRaw() { renderer.render(scene, camera); }, camera,
+  stop() { running = false; },
+  spawnEnemy, resetAll, NET, showMenu, startHost, startJoin, hostTick, stepGuest,
+  get paused() { return paused; },
+};
+</script>
+</body>
+</html>
