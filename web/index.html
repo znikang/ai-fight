@@ -9,7 +9,8 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1d1f; color: #f1efe8;
     font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
-  canvas { display: block; }
+  html, body { position: fixed; inset: 0; width: 100%; }
+  canvas { display: block; position: fixed; left: 0; top: 0; width: 100% !important; height: 100% !important; }
   .panel { position: fixed; background: rgba(20, 22, 24, 0.72); border: 1px solid rgba(255,255,255,0.14);
     border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.5; user-select: none; }
   #me { left: 16px; bottom: 16px; display: flex; gap: 12px; align-items: flex-end; }
@@ -341,7 +342,7 @@ const isLimb = k => k !== 'head' && k !== 'torso';
 // ---------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 const canvas = renderer.domElement;
@@ -1340,10 +1341,23 @@ window.addEventListener('mousemove', e => {
 window.addEventListener('wheel', e => {
   sel = (sel + (e.deltaY > 0 ? 1 : PART_KEYS.length - 1)) % PART_KEYS.length;
 }, { passive: true });
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+// 畫面大小改變（包含手機旋轉）。iOS 的 WebView 旋轉時 resize 事件常常比實際尺寸早到，
+// 所以除了事件之外，每一格也檢查一次，尺寸不同就重新配合，並把頁面捲回原點。
+let fitW = window.innerWidth, fitH = window.innerHeight;
+function fitScreen() {
+  const w = window.innerWidth, h = window.innerHeight;
+  if (!w || !h) return;
+  fitW = w; fitH = h;
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  if (previewing) preview();
+}
+for (const ev of ['resize', 'orientationchange']) window.addEventListener(ev, () => { fitScreen(); setTimeout(fitScreen, 120); setTimeout(fitScreen, 500); });
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitScreen);
+// 不讓頁面被雙指縮放或雙擊放大
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 
 // 觸控：左下搖桿移動、右下按鈕出招、右半邊拖曳轉鏡頭
 if (window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) document.body.classList.add('touch');
@@ -1953,6 +1967,7 @@ $id('mJoinSolo').addEventListener('click', () => { netClose(); backToSolo(); sho
 let last = performance.now(), running = true, shotFrames = 0, shotTick = 0;
 function frame(now) {
   if (!running) return;
+  if (window.innerWidth !== fitW || window.innerHeight !== fitH) fitScreen();
   const raw = Math.min(0.05, (now - last) / 1000); last = now;
   if (paused) { if (previewing) { player.pose(raw); enemy.pose(raw); } }   // 選單開著：戰鬥暫停，預覽的角色照常播放待機動作
   else if (NET.mode === 'guest') stepGuest(raw);

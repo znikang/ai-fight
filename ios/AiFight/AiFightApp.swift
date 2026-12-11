@@ -44,6 +44,15 @@ final class GameHost: ObservableObject {
         web.backgroundColor = UIColor(red: 0.106, green: 0.114, blue: 0.122, alpha: 1)
         web.scrollView.isScrollEnabled = false
         web.scrollView.bounces = false
+        web.scrollView.alwaysBounceVertical = false
+        web.scrollView.alwaysBounceHorizontal = false
+        web.scrollView.bouncesZoom = false
+        web.scrollView.minimumZoomScale = 1
+        web.scrollView.maximumZoomScale = 1
+        web.scrollView.pinchGestureRecognizer?.isEnabled = false
+        web.scrollView.showsVerticalScrollIndicator = false
+        web.scrollView.showsHorizontalScrollIndicator = false
+        web.allowsBackForwardNavigationGestures = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.allowsLinkPreview = false
         webView = web
