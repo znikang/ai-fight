@@ -7,6 +7,9 @@ import WebKit
 struct AiFightApp: App {
     @StateObject private var game = GameHost()
     @Environment(\.scenePhase) private var scenePhase
+    #if DEBUG
+    @UIApplicationDelegateAdaptor(ShotDelegate.self) private var shotDelegate
+    #endif
 
     var body: some Scene {
         WindowGroup {
@@ -49,7 +52,9 @@ final class GameHost: ObservableObject {
     /// 除錯版可以用啟動參數 `-shot fight`、`-shot lobby` 直接進到指定畫面，給模擬器拍商店截圖用
     static var shotQuery: String {
         #if DEBUG
-        if let name = UserDefaults.standard.string(forKey: "shot"), name.allSatisfy({ $0.isLetter }) { return "?shot=\(name)" }
+        if let name = UserDefaults.standard.string(forKey: "shot"), name.allSatisfy({ $0.isLetter }) {
+            return "?shot=\(name)&frames=\(UserDefaults.standard.integer(forKey: "shotFrames"))"
+        }
         #endif
         return ""
     }
@@ -82,3 +87,12 @@ struct GameWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView { host.webView }
     func updateUIView(_ uiView: WKWebView, context: Context) { }
 }
+
+#if DEBUG
+/// 拍商店截圖用：啟動參數 `-shotLandscape YES` 會把畫面固定成橫向（模擬器沒辦法用指令旋轉）
+final class ShotDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        UserDefaults.standard.bool(forKey: "shotLandscape") ? .landscapeRight : .allButUpsideDown
+    }
+}
+#endif
