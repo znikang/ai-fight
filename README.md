@@ -75,6 +75,10 @@ iOS App 和 Android App 一樣內建區網伺服器，iPhone 也能開房；對�
 
 要加新角色，把綁在同一套骨架上的 `.glb` 放進 `web/assets/real/`，在 `web/index.html` 的 `STYLE_DEFS.real.chars` 加一行（名稱、檔名、武器、盾）即可；動畫對應表也在同一處。
 
+## iOS 上架
+
+上架前的檢查清單、商店資料草稿與截圖在 [ios/AppStore.md](ios/AppStore.md)。隱私權政策與支援頁在 `docs/`，由 GitHub Pages 發布。
+
 ## 素材與授權
 
 - Sintel、Jay：© Blender Studio，[CC-BY](https://creativecommons.org/licenses/by/4.0/)。取自 [Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app) 重新綁定骨架的版本。

@@ -39,3 +39,14 @@ jobs:
         run: |
           APP=$(find ~/Library/Developer/Xcode/DerivedData -name AiFight.app -path '*iphonesimulator*' | head -1)
           ls "$APP/web/index.html" "$APP/web/models.js" "$APP/web/vendor/three.module.js"
+      - name: Release build for a real device (no signing), as the App Store archive compiles it
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project AiFight.xcodeproj -scheme AiFight \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -configuration Release CODE_SIGNING_ALLOWED=NO build 2>&1 | tee release.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" release.log
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name AiFight.app -path '*Release-iphoneos*' | head -1)
+          ls "$APP/web/index.html" "$APP/PrivacyInfo.xcprivacy" "$APP/Assets.car"
+          du -sh "$APP"
