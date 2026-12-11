@@ -10,7 +10,7 @@
 | 版本 | 1.0（build 1）；每次重新上傳要把 build 加 1 |
 | 最低系統 | iOS 16，iPhone 與 iPad |
 | App 圖示 | 1024×1024，無透明 |
-| 區域網路權限說明 | `Info.plist` 的 `NSLocalNetworkUsageDescription` |
+| 權限說明 | `Info.plist` 的 `NSLocalNetworkUsageDescription`（開房、加入）與 `NSCameraUsageDescription`（掃 QR code） |
 | 出口合規 | `ITSAppUsesNonExemptEncryption = false`，上傳時不會再被問 |
 | 隱私權清單 | `AiFight/PrivacyInfo.xcprivacy`：不追蹤、不蒐集資料 |
 | 隱私權政策網址 | https://znikang.github.io/ai-fight/privacy.html |
@@ -27,7 +27,7 @@ iPhone 截圖由 GitHub Actions 的「iOS screenshots」workflow 在模擬器上
 2. **簽章**：用 Xcode 打開 `ios/AiFight.xcodeproj`，在 Signing & Capabilities 選你的 Team，保持 Automatically manage signing。
 3. **實機測試**：接上 iPhone 執行一次。目前只在模擬器編譯過，沒有在實機上跑過，請至少確認：
    - 遊戲能載入、觸控操作正常、有聲音
-   - 按「開房對戰」會跳出區域網路權限，另一支手機掃 QR code 能加入並打完一場
+   - 按「開房對戰」會跳出區域網路權限；另一支手機用 App 的「掃 QR code 加入對戰」（會問相機權限）能加入並打完一場
    - App 退到背景再回來能繼續
 4. **建立 App 記錄**：到 App Store Connect 新增 App，Bundle ID 選 `com.znikang.aifight`，主要語言選繁體中文。
 5. **上傳**：Xcode 選 Any iOS Device，Product > Archive，完成後 Distribute App > App Store Connect。
@@ -54,7 +54,7 @@ iPhone 截圖由 GitHub Actions 的「iOS screenshots」workflow 在模擬器上
 ・格擋、瞬間格擋、閃避、踢擊、盾擊與多段連招
 ・敵人出招前有預兆，看得懂才擋得住
 ・十個可選角色，兩種美術風格
-・同一個 Wi-Fi 上 1 對 1 對戰：對手用手機相機掃 QR code，在瀏覽器裡直接加入，不需要安裝 App
+・同一個 Wi-Fi 上 1 對 1 對戰：一人開房，另一人在 App 裡掃 QR code 就能加入；沒裝 App 的朋友也能用瀏覽器加入
 ・不需要網際網路，沒有廣告，不蒐集任何資料
 
 ## App Store Connect 問卷
@@ -64,7 +64,7 @@ iPhone 截圖由 GitHub Actions 的「iOS screenshots」workflow 在模擬器上
 - **版權**：填你的名字與年份。
 - **審查備註**（建議貼上）：
 
-  > 單人練習不需要任何設定即可遊玩。「開房對戰」是區域網路 1 對 1：App 在本機開啟一個只在同一個 Wi-Fi 內可連線的房間，第二台裝置用瀏覽器掃 QR code 加入，這是需要區域網路權限的原因。App 不連線到任何外部伺服器，也不蒐集資料。遊戲內容全部內建在 App 裡，不會下載或執行外部程式碼。
+  > 單人練習不需要任何設定即可遊玩。「開房對戰」是區域網路 1 對 1：App 在本機開啟一個只在同一個 Wi-Fi 內可連線的房間，第二台裝置用 App 內的「掃 QR code 加入對戰」（或瀏覽器）加入，這是需要區域網路與相機權限的原因。App 不連線到任何外部伺服器，也不蒐集資料。遊戲內容全部內建在 App 裡，不會下載或執行外部程式碼。
 
 ## 可能被審查問到的地方
 

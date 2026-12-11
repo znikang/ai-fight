@@ -24,8 +24,10 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>用來掃描房主手機上的 QR code 加入對戰。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>用來在同一個 Wi-Fi 上開房，讓其他玩家的手機連進來對戰。</string>
+	<string>用來在同一個 Wi-Fi 上開房，或連到房主的手機加入對戰。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

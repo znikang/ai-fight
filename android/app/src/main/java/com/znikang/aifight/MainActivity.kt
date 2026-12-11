@@ -15,6 +15,9 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.json.JSONObject
 import java.io.IOException
 
@@ -33,11 +36,26 @@ class MainActivity : Activity() {
     /** 網頁呼叫的入口（window.AndroidHost）。只有 App 自己的 WebView 有，從瀏覽器連進來的對手沒有。 */
     inner class Bridge {
         @JavascriptInterface fun startHotspot() { runOnUiThread { askHotspot() } }
+        @JavascriptInterface fun scanQr() { runOnUiThread { scanQrCode() } }
         @JavascriptInterface fun exitApp() { runOnUiThread { finish() } }
         @JavascriptInterface fun stopHotspot() { runOnUiThread { hotspot.stop(); lastHotspot = null } }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
+    // 開 Google 的 QR code 掃描畫面（不需要相機權限），把掃到的文字交給網頁的 onQrScanned
+    private fun scanQrCode() {
+        val opts = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
+        GmsBarcodeScanning.getClient(this, opts).startScan()
+            .addOnSuccessListener { b -> qrResult(b.rawValue ?: "", null) }
+            .addOnCanceledListener { qrResult("", null) }
+            .addOnFailureListener { qrResult("", "無法開啟掃描畫面，請確認手機有 Google Play 服務，或改用相機掃 QR code 在瀏覽器加入。") }
+    }
+
+    private fun qrResult(text: String, error: String?) {
+        val err = if (error == null) "null" else JSONObject.quote(error)
+        web.evaluateJavascript("window.onQrScanned && window.onQrScanned(${JSONObject.quote(text)}, $err)", null)
+    }
+
     // 返回鍵：對戰中或開房畫面先回主選單，已經在主選單才結束 App
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {

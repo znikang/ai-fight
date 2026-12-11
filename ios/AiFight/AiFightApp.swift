@@ -14,6 +14,9 @@ struct AiFightApp: App {
     var body: some Scene {
         WindowGroup {
             GameWebView(host: game)
+                .fullScreenCover(isPresented: $game.scanning) {
+                    ScanSheet { code in game.scanning = false; game.scanned(code) }
+                }
                 .ignoresSafeArea()
                 .background(Color(red: 0.106, green: 0.114, blue: 0.122))
                 .statusBarHidden(true)
@@ -30,12 +33,14 @@ struct AiFightApp: App {
 }
 
 /// 管理內建伺服器與 WebView。App 回到前景時，如果系統已經把伺服器停掉，就重新啟動並重新載入頁面。
-final class GameHost: ObservableObject {
+final class GameHost: NSObject, ObservableObject, WKScriptMessageHandler {
+    /// 網頁按「掃 QR code 加入對戰」時打開掃描畫面
+    @Published var scanning = false
     let webView: WKWebView
     private var server: GameServer?
     private var starting = false
 
-    init() {
+    override init() {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
@@ -56,16 +61,29 @@ final class GameHost: ObservableObject {
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.allowsLinkPreview = false
         webView = web
+        super.init()
+        web.configuration.userContentController.add(WeakHandler(self), name: "aifight")
     }
 
     /// 除錯版可以用啟動參數 `-shot fight`、`-shot lobby` 直接進到指定畫面，給模擬器拍商店截圖用
     static var shotQuery: String {
         #if DEBUG
         if let name = UserDefaults.standard.string(forKey: "shot"), name.allSatisfy({ $0.isLetter }) {
-            return "?shot=\(name)&frames=\(UserDefaults.standard.integer(forKey: "shotFrames"))"
+            let host = (UserDefaults.standard.string(forKey: "shotHost") ?? "").filter { $0.isNumber || $0 == "." || $0 == ":" }
+            return "?shot=\(name)&frames=\(UserDefaults.standard.integer(forKey: "shotFrames"))&host=\(host)"
         }
         #endif
         return ""
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.body as? String == "scan" { scanning = true }
+    }
+
+    /// 把掃到的文字交給網頁；是不是合法的房間網址由網頁判斷
+    func scanned(_ text: String) {
+        guard let data = try? JSONEncoder().encode(text), let js = String(data: data, encoding: .utf8) else { return }
+        webView.evaluateJavaScript("window.onQrScanned && window.onQrScanned(\(js), null)", completionHandler: nil)
     }
 
     func startIfNeeded() {
@@ -105,3 +123,10 @@ final class ShotDelegate: NSObject, UIApplicationDelegate {
     }
 }
 #endif
+
+/// WKUserContentController 會強參考 handler；用這個轉一手避免循環參考
+final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ target: WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { target?.userContentController(c, didReceive: m) }
+}

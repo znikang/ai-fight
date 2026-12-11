@@ -28,7 +28,7 @@ node server/server.mjs
 ./scripts/install-android.sh --help     # 無線偵錯、安裝本機 APK 等其他用法
 ```
 
-App 內建和 `server/server.mjs` 相同的區網伺服器：在 App 裡按「開房對戰」，對手用任何手機（Android 或 iPhone）的相機掃 QR code，就會在瀏覽器裡加入，不需要安裝 App。
+App 內建和 `server/server.mjs` 相同的區網伺服器：在 App 裡按「開房對戰」，對手在自己的 App 主選單按「掃 QR code 加入對戰」掃房主畫面上的 QR code，就會直接在 App 裡加入。沒裝 App 的人也可以用手機相機掃同一個 QR code，在瀏覽器裡玩。
 
 沒有 Wi-Fi 時，在開房畫面按「沒有 Wi-Fi？開手機熱點」。App 會開一個只給這場對戰用的熱點（沒有網際網路），畫面出現兩個 QR code：對手先掃第一個連上熱點，再掃第二個加入對戰。第一次使用會詢問權限：Android 13 以上是「鄰近裝置」，較舊的版本是「定位」，而且要打開手機的定位功能。如果手機原本就開著「個人熱點」，要先關掉。
 

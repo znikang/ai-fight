@@ -50,5 +50,6 @@ android {
 }
 
 dependencies {
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")  // QR code 掃描（不需要相機權限）
     testImplementation("junit:junit:4.13.2")
 }

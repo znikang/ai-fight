@@ -3,6 +3,10 @@ name: iOS screenshots
 # Runs the app in iPhone simulators and saves App Store screenshots as an artifact. Started by hand.
 on:
   workflow_dispatch:
+    inputs:
+      scenes:
+        description: "all, or join to only check that the app can reach a host on the LAN"
+        default: all
 
 permissions:
   contents: write
@@ -50,6 +54,14 @@ jobs:
           shot() { t 120 xcrun simctl io "$UDID" screenshot "shots/$TAG-$1.png" || say "screenshot $1 failed"; }
           launch() { t 90 xcrun simctl launch "$UDID" com.znikang.aifight -shotLandscape YES "$@" || say "launch failed"; }
           stop() { t 30 xcrun simctl terminate "$UDID" com.znikang.aifight || true; sleep 3; }
+          # Joining from inside the app: a relay server runs on this Mac, and the app is told its LAN address as if it had scanned the QR code.
+          # With no host in the room the join screen must say so, which proves the app reached the server over the LAN.
+          IP=$(ipconfig getifaddr en0 || ipconfig getifaddr en1)
+          PORT=8099 node server/server.mjs > server.log 2>&1 &
+          sleep 2; say "relay on $IP:8099"
+          launch -shot join -shotHost "$IP:8099"; sleep 45; shot join; stop
+          cat server.log | tail -5
+          if [ "${{ inputs.scenes }}" = join ]; then ls -la shots; exit 0; fi
           # The fight stops rendering after the given number of frames, so the simulator is idle when the picture is taken
           for F in 130 170 250; do launch -shot fight -shotFrames $F; sleep 150; shot "fight-$F"; stop; done
           launch -shot lobby; sleep 40; shot lobby; stop
