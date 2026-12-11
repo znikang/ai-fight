@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 房主開手機熱點（LocalOnlyHotspot）：Android 13 以上用「鄰近裝置」權限，較舊的版本要定位權限 -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
 
     <!-- usesCleartextTraffic：遊戲頁面由 App 內建的伺服器以 http://127.0.0.1 提供，區網上的對手也用 http 連進來 -->
     <application

@@ -63,8 +63,19 @@
   .pick { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
   .pick button { width: 46px !important; min-width: 0 !important; margin: 0 !important; padding: 11px 0 !important; flex: none; }
   .pick span { flex: 1; font-size: 14px; font-weight: 700; padding: 0 4px; }
-  #qr { background: #fff; padding: 8px; border-radius: 8px; display: inline-block; line-height: 0; margin-top: 6px; }
-  #qr svg { width: min(46vh, 230px); height: min(46vh, 230px); }
+  #qr, #wifiQr { background: #fff; padding: 8px; border-radius: 8px; display: inline-block; line-height: 0; margin-top: 6px; }
+  #qr svg, #wifiQr svg { width: min(46vh, 230px); height: min(46vh, 230px); }
+  #menu [hidden] { display: none !important; }
+  @media (max-height: 500px) {
+    #menu .card { padding: 12px 18px; } #menu .card.two h1 { display: none; } #menu p { margin: 4px 0; font-size: 13px; } #menu button { padding: 9px 12px; margin-top: 6px; }
+    #qr svg, #wifiQr svg, #menu .card.two #qr svg, #menu .card.two #wifiQr svg { width: min(36vh, 150px); height: min(36vh, 150px); }
+  }
+  #lobbyQrs { display: flex; gap: 18px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
+  #lobbyQrs > div { flex: 0 1 auto; min-width: 0; }
+  #lobbyQrs .step { font-size: 14px; font-weight: 700; color: #f0d98a; margin-top: 6px; }
+  #menu .card.two { width: auto; }
+  #menu .card.two #qr svg, #menu .card.two #wifiQr svg { width: min(38vh, 190px); height: min(38vh, 190px); }
+  #wifiText { font: 600 14px/1.5 ui-monospace, Menlo, monospace; margin-top: 6px; user-select: text; -webkit-user-select: text; }
   #lobbyUrl { font: 600 15px/1.5 ui-monospace, Menlo, monospace; margin-top: 6px; user-select: text; -webkit-user-select: text; word-break: break-all; }
   #lobbyUrl span { display: block; opacity: 0.6; cursor: pointer; } #lobbyUrl span.on { opacity: 1; color: #f0d98a; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -189,10 +200,22 @@
     <p style="font-size:11px;opacity:0.6">Sintel、Jay © Blender Studio（CC-BY）；其他寫實角色、動畫與武器取自 Mesh2Motion（CC0，作者 Quaternius、elbolilloduro、Kenney）；可愛角色 KayKit（CC0）</p>
   </div>
   <div id="menuLobby" hidden>
-    <p>請對手連上同一個 Wi-Fi，用手機相機掃這個 QR code，或在瀏覽器輸入網址。</p>
-    <div id="qr"></div>
-    <div id="lobbyUrl"></div>
+    <p id="lobbyHint">請對手連上同一個 Wi-Fi，用手機相機掃這個 QR code，或在瀏覽器輸入網址。</p>
+    <div id="lobbyQrs">
+      <div id="wifiBox" hidden>
+        <div class="step">① 先掃這個連上熱點</div>
+        <div id="wifiQr"></div>
+        <div id="wifiText"></div>
+      </div>
+      <div>
+        <div class="step" id="urlStep" hidden>② 再掃這個加入對戰</div>
+        <div id="qr"></div>
+        <div id="lobbyUrl"></div>
+      </div>
+    </div>
     <p id="lobbyState">等待對手加入…</p>
+    <button id="mHotspot" hidden>沒有 Wi-Fi？開手機熱點</button>
+    <p id="hotspotState" style="margin:6px 0 0"></p>
     <button id="mBack">取消</button>
   </div>
   <div id="menuJoin" hidden>
@@ -1783,20 +1806,58 @@ function netOpen(role, onMsg, onClose) {
 }
 const num = (v, lim) => (Number.isFinite(+v) ? clamp(+v, -lim, lim) : 0);
 function backToSolo() { NET.mode = 'solo'; resetAll(); }
+// ---- 開房畫面：加入用的網址與 QR code；Android App 另外可以開手機熱點 ----
+let lobbyInfo = null;
+const qrSvg = text => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); };
+function loadLobbyInfo() { return fetch('/info').then(r => r.json()).then(info => { lobbyInfo = info; return info; }); }
+function showLobbyUrls(ips, port, prefer) {
+  const urlEl = $id('lobbyUrl'); urlEl.textContent = '';
+  if (!ips || !ips.length) { $id('qr').innerHTML = ''; $id('qr').style.display = 'none'; urlEl.textContent = '這台裝置沒有連上 Wi-Fi，其他人連不進來。'; return; }
+  $id('qr').style.display = '';
+  const pick = i => {
+    $id('qr').innerHTML = qrSvg(`http://${ips[i]}:${port}/?join`);
+    [...urlEl.children].forEach((c, j) => c.classList.toggle('on', j === i));
+  };
+  ips.forEach((ip, i) => { const sp = document.createElement('span'); sp.textContent = `http://${ip}:${port}/?join`; sp.addEventListener('click', () => pick(i)); urlEl.appendChild(sp); });
+  pick(Math.max(0, ips.indexOf(prefer)));
+}
+const hasHotspot = () => !!(window.AndroidHost && window.AndroidHost.startHotspot);
+function resetHotspotUi() {
+  $id('wifiBox').hidden = true; $id('urlStep').hidden = true; $id('hotspotState').textContent = '';
+  $id('mHotspot').hidden = !hasHotspot(); $id('mHotspot').disabled = false;
+  menuEl.querySelector('.card').classList.remove('two');
+  $id('lobbyHint').textContent = '請對手連上同一個 Wi-Fi，用手機相機掃這個 QR code，或在瀏覽器輸入網址。';
+}
+const wifiEsc = v => String(v).replace(/([\\;,:"])/g, '\\$1');
+$id('mHotspot').addEventListener('click', () => {
+  if (!hasHotspot()) return;
+  $id('mHotspot').disabled = true; $id('hotspotState').textContent = '正在開熱點…（第一次會詢問權限）';
+  window.AndroidHost.startHotspot();
+});
+// Android App 開好熱點後呼叫：{ ok, ssid, pass, security } 或 { ok:false, error }
+window.onHotspot = r => {
+  if (!r || !r.ok) { $id('hotspotState').textContent = (r && r.error) || '開熱點失敗'; $id('mHotspot').disabled = false; return; }
+  $id('wifiQr').innerHTML = qrSvg(`WIFI:T:${r.security === 'sae' ? 'SAE' : 'WPA'};S:${wifiEsc(r.ssid)};P:${wifiEsc(r.pass)};;`);
+  $id('wifiText').textContent = `名稱 ${r.ssid}　密碼 ${r.pass}`;
+  $id('wifiBox').hidden = false; $id('urlStep').hidden = false; $id('mHotspot').hidden = true;
+  menuEl.querySelector('.card').classList.add('two');
+  $id('lobbyHint').textContent = '熱點已開啟（沒有網際網路，只用來對戰）。請對手依序掃兩個 QR code。';
+  $id('hotspotState').textContent = '正在取得熱點的位址…';
+  const before = lobbyInfo ? lobbyInfo.ips : []; let tries = 0;
+  const poll = () => loadLobbyInfo().then(info => {
+    const fresh = info.ips.find(ip => !before.includes(ip));
+    if (fresh || ++tries > 15) {
+      showLobbyUrls(info.ips, info.port, fresh);
+      $id('hotspotState').textContent = fresh ? '' : '沒有偵測到熱點的新位址；如果掃第二個 QR code 連不上，請點其他網址再試。';
+    } else setTimeout(poll, 300);
+  }).catch(() => { if (++tries <= 15) setTimeout(poll, 300); });
+  poll();
+};
+function stopHotspot() { if (window.AndroidHost && window.AndroidHost.stopHotspot) window.AndroidHost.stopHotspot(); }
 function startHost() {
   showMenu('lobby'); $id('lobbyState').textContent = '等待對手加入…';
-  fetch('/info').then(r => r.json()).then(info => {
-    const ips = info.ips && info.ips.length ? info.ips : [location.hostname];
-    const urlEl = $id('lobbyUrl'); urlEl.textContent = '';
-    const pick = i => {
-      const url = `http://${ips[i]}:${info.port}/?join`;
-      const q = qrcode(0, 'M'); q.addData(url); q.make();
-      $id('qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
-      [...urlEl.children].forEach((c, j) => c.classList.toggle('on', j === i));
-    };
-    ips.forEach((ip, i) => { const sp = document.createElement('span'); sp.textContent = `http://${ip}:${info.port}/?join`; sp.addEventListener('click', () => pick(i)); urlEl.appendChild(sp); });
-    pick(0);
-  }).catch(() => { $id('lobbyState').textContent = '讀不到區網位址'; });
+  resetHotspotUi();
+  loadLobbyInfo().then(info => showLobbyUrls(info.ips, info.port)).catch(() => { $id('lobbyState').textContent = '讀不到區網位址'; });
   netOpen('host', m => {
     if (m.t === '_peer') {
       clearTimeout(NET.helloTimer);
@@ -1853,7 +1914,7 @@ $id('mMePrev').addEventListener('click', () => cyclePick(0, -1)); $id('mMeNext')
 $id('mFoePrev').addEventListener('click', () => cyclePick(1, -1)); $id('mFoeNext').addEventListener('click', () => cyclePick(1, 1));
 $id('mSolo').addEventListener('click', () => { netClose(); backToSolo(); showMenu(null); });
 $id('mHost').addEventListener('click', startHost);
-$id('mBack').addEventListener('click', () => { netClose(); backToSolo(); showMenu('main'); });
+$id('mBack').addEventListener('click', () => { netClose(); stopHotspot(); resetHotspotUi(); backToSolo(); showMenu('main'); });
 $id('mRetry').addEventListener('click', startJoin);
 $id('mJoinSolo').addEventListener('click', () => { netClose(); backToSolo(); showMenu(null); });
 let last = performance.now(), running = true;
