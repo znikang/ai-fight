@@ -45,4 +45,4 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk AiFight.apk
           gh release delete latest -y --cleanup-tag 2>/dev/null || true
-          gh release create latest AiFight.apk -t "最新版" -n "部位損傷 RPG APK（debug 簽章，可直接安裝）"
+          gh release create latest AiFight.apk -t "最新版" -n "i肉搏戰 APK（debug 簽章，可直接安裝）"

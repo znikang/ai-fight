@@ -117,7 +117,7 @@ server.on('upgrade', (req, sock) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log('部位損傷 RPG 區網伺服器已啟動');
+  console.log('i肉搏戰 區網伺服器已啟動');
   console.log(`  這台電腦：  http://localhost:${PORT}/`);
   for (const ip of lanIps()) console.log(`  同一個 Wi-Fi：http://${ip}:${PORT}/`);
   console.log('在其中一台裝置按「開房對戰」，另一台掃畫面上的 QR code 加入。Ctrl+C 結束。');

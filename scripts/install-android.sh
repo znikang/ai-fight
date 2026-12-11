@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 部位損傷 RPG — 下載最新 APK 並安裝到 Android 手機（macOS / Linux）
+# i肉搏戰 — 下載最新 APK 並安裝到 Android 手機（macOS / Linux）
 #
 # 用法：
 #   ./install-android.sh                 下載最新版並安裝到所有已連線的手機
@@ -156,7 +156,7 @@ for d in "${DEVS[@]}"; do
     red "✗ 安裝失敗："; echo "$out" | sed 's/^/   /'; FAIL=1; continue
   fi
   if [[ "$LAUNCH" == 1 ]]; then
-    "$ADB" -s "$d" shell am start -n "$ACTIVITY" >/dev/null 2>&1 && green "✓ 已開啟 部位損傷 RPG"
+    "$ADB" -s "$d" shell am start -n "$ACTIVITY" >/dev/null 2>&1 && green "✓ 已開啟 i肉搏戰"
   fi
 done
 
