@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>i肉搏戰</title>
 <link rel="icon" href="data:,">
 <meta name="claude:search" content="一款 3D 動作 RPG 的戰鬥原型，在瀏覽器裡以第三人稱操作一名中世紀劍士，在競技場與敵人一對一對戰。沒有血條：攻擊會累積各部位的損傷，必須趁對手露出破綻時命中要害或處決才能擊殺，體力會隨連續打鬥下降。支援鍵盤滑鼠與手機觸控，又稱部位破壞戰鬥、無血量對決遊戲。">
@@ -78,6 +78,16 @@
   #wifiText { font: 600 14px/1.5 ui-monospace, Menlo, monospace; margin-top: 6px; user-select: text; -webkit-user-select: text; }
   #lobbyUrl { font: 600 15px/1.5 ui-monospace, Menlo, monospace; margin-top: 6px; user-select: text; -webkit-user-select: text; word-break: break-all; }
   #lobbyUrl span { display: block; opacity: 0.6; cursor: pointer; } #lobbyUrl span.on { opacity: 1; color: #f0d98a; }
+  /* 瀏海、動態島與底部橫條：把貼邊的介面往內推 */
+  :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+  #me, #log, body.touch #sysBtns, #joyBase { margin-left: var(--sl); }
+  #foe, #help, .tb { margin-right: var(--sr); }
+  #me, #foe, #log, #sysBtns { margin-top: var(--st); }
+  .tb, #help { margin-bottom: var(--sb); }
+  body.touch #help.show { margin: 0; }
+  #menu { padding: var(--st) var(--sr) var(--sb) var(--sl); box-sizing: border-box; }
+  @media (min-aspect-ratio: 1/1) { #menu.preview { padding-left: calc(4vw + var(--sl)); } }
+  @media (max-aspect-ratio: 1/1) { #menu.preview { padding-bottom: calc(3vh + var(--sb)); } }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     text-align: center; font-size: 16px; line-height: 1.8; background: #1b1d1f; z-index: 10; }
   svg text { font-size: 8px; text-anchor: middle; dominant-baseline: central; font-weight: 700; pointer-events: none; }
@@ -1978,7 +1988,7 @@ if (/[?&]join\b/.test(location.search)) startJoin(); else showMenu('main');
     $id('mSolo').click();
     const auto = () => { if (!running) return; if (!paused && ++shotTick % 22 === 0) playerAttack('light'); requestAnimationFrame(auto); };
     requestAnimationFrame(auto);
-  } else if (shot === 'lobby') $id('mHost').click();
+  } else if (shot === 'lobby') { const go = () => { if ($id('mHost').disabled) setTimeout(go, 200); else $id('mHost').click(); }; go(); }
 }
 say(isTouch() ? '左下拖曳移動，右下按鈕出招；點右上角人形的部位切換瞄準'
   : '點一下畫面可用滑鼠操作；也可以只用鍵盤（J 輕攻擊、K 重攻擊、L 格擋）');

@@ -51,7 +51,7 @@ jobs:
           launch() { t 90 xcrun simctl launch "$UDID" com.znikang.aifight -shotLandscape YES "$@" || say "launch failed"; }
           stop() { t 30 xcrun simctl terminate "$UDID" com.znikang.aifight || true; sleep 3; }
           # The fight stops rendering after the given number of frames, so the simulator is idle when the picture is taken
-          for F in 130 170 210 250; do launch -shot fight -shotFrames $F; sleep 150; shot "fight-$F"; stop; done
+          for F in 130 170 250; do launch -shot fight -shotFrames $F; sleep 150; shot "fight-$F"; stop; done
           launch -shot lobby; sleep 40; shot lobby; stop
           launch; sleep 50; shot menu; stop
           say done
