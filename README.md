@@ -66,17 +66,17 @@ iOS App 和 Android App 一樣內建區網伺服器，iPhone 也能開房；對�
 
 ## 角色風格
 
-主選單的「角色風格」可以切換，選擇會記在裝置上；對戰時挑戰者會自動跟著房主的風格。
+主選單可以切換「角色風格」，並用 ◀ ▶ 選自己的角色和單人練習的對手，畫面會即時預覽；選擇會記在裝置上。對戰時雙方各用自己選的角色，風格跟著房主。
 
-- **寫實**（預設）：房主是 Sintel，另一方是木頭人偶。模型原本是一整塊，載入時依骨架切成六個部位。
+- **寫實**（預設）：十個角色可選，包含 Sintel 女劍士、Jay、男女木人、狼面殺手、警察、醫生、防護衣、怪物、殭屍，各拿不同的武器和盾。模型原本是一整塊，載入時依骨架切成六個部位。
 - **可愛**：KayKit 的騎士與蠻族，模型本身就分成六個部位。
 
-要換別的角色，把同一套骨架的 `.glb` 放進 `web/assets/real/`，再改 `web/index.html` 裡 `STYLE_DEFS.real.models` 的檔名即可；動畫對應表也在同一處。
+要加新角色，把綁在同一套骨架上的 `.glb` 放進 `web/assets/real/`，在 `web/index.html` 的 `STYLE_DEFS.real.chars` 加一行（名稱、檔名、武器、盾）即可；動畫對應表也在同一處。
 
 ## 素材與授權
 
-- 寫實角色 Sintel：© Blender Studio，[CC-BY](https://creativecommons.org/licenses/by/4.0/)。取自 [Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app) 重新綁定骨架的版本。
-- 人偶模型、動畫、劍與盾：[Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app)，CC0；其中部分人形動畫來自 Quaternius。
+- Sintel、Jay：© Blender Studio，[CC-BY](https://creativecommons.org/licenses/by/4.0/)。取自 [Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app) 重新綁定骨架的版本。
+- 其他寫實角色、動畫、武器與盾：[Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app)，CC0。木人作者 Quaternius，警察、醫生、殺手、防護衣、怪物作者 elbolilloduro，殭屍作者 Kenney；部分人形動畫來自 Quaternius。
 - 可愛角色與動畫：[KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0)，Kay Lousberg，CC0。
 - [Three.js](https://threejs.org/)（含 meshopt 解碼器），MIT。
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)，MIT。

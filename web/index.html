@@ -26,7 +26,7 @@
   #barFill.low { background: #d9a13a; }
   #barFill.zero { background: #c0392b; }
   #staText { font-size: 12px; margin-top: 3px; opacity: 0.85; }
-  #aim { margin-top: 6px; font-size: 13px; }
+  #aim { margin-top: 6px; font-size: 16px; }
   #aim b { color: #f0d98a; }
   #log { position: fixed; left: 16px; top: 16px; width: 300px; font-size: 13px; line-height: 1.6;
     pointer-events: none; text-shadow: 0 1px 2px #000; }
@@ -50,12 +50,19 @@
   #menu { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center;
     background: rgba(12,13,15,0.78); touch-action: auto; }
   #menu .card { background: #1d2023; border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; padding: 22px 26px;
-    text-align: center; max-width: 88vw; max-height: 92vh; overflow: auto; }
+    text-align: center; width: 360px; max-width: 88vw; max-height: 92vh; overflow: auto; box-sizing: border-box; }
   #menu h1 { margin: 0 0 4px; font-size: 22px; } #menu p { margin: 8px 0; font-size: 14px; opacity: 0.85; }
-  #menu button { display: block; width: 100%; min-width: 220px; margin: 10px 0 0; padding: 13px 16px; border-radius: 8px;
+  body.inmenu .panel, body.inmenu #touch, body.inmenu #log, body.inmenu #banner, body.inmenu #tele { display: none !important; }
+  #menu button { display: block; width: 100%; min-width: 0; margin: 10px 0 0; padding: 13px 16px; border-radius: 8px;
     border: 1px solid rgba(255,255,255,0.3); background: #2c3136; color: #f1efe8; font: 700 16px/1 inherit; font-family: inherit; cursor: pointer; }
   #menu button.primary { background: #a8862a; border-color: #d9b64e; color: #14110a; }
   #menu button:disabled { opacity: 0.4; cursor: default; }
+  #menu.preview { background: rgba(12,13,15,0.25); justify-content: flex-start; padding-left: 4vw; }
+  #menu.preview .card { background: rgba(29,32,35,0.9); }
+  @media (max-aspect-ratio: 1/1) { #menu.preview { justify-content: center; align-items: flex-end; padding: 0 0 3vh; } }
+  .pick { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+  .pick button { width: 46px !important; min-width: 0 !important; margin: 0 !important; padding: 11px 0 !important; flex: none; }
+  .pick span { flex: 1; font-size: 14px; font-weight: 700; padding: 0 4px; }
   #qr { background: #fff; padding: 8px; border-radius: 8px; display: inline-block; line-height: 0; margin-top: 6px; }
   #qr svg { width: min(46vh, 230px); height: min(46vh, 230px); }
   #lobbyUrl { font: 600 15px/1.5 ui-monospace, Menlo, monospace; margin-top: 6px; user-select: text; -webkit-user-select: text; word-break: break-all; }
@@ -74,10 +81,11 @@
   body.touch #bar { width: 130px; }
   body.touch #me .title { display: none; }
   body.touch #foe { right: 8px; top: 8px; padding: 6px 10px; }
-  body.touch #foeDoll { width: 102px; height: 170px; }
+  body.touch #foeDoll { width: 150px; height: 250px; }
   body.touch #log { left: 8px; top: 92px; width: 230px; font-size: 11px; line-height: 1.45; }
   body.touch #banner { font-size: 17px; top: 24%; }
-  #joyZone, #lookZone { position: fixed; bottom: 0; height: 68%; width: 50%; touch-action: none; }
+  #joyZone, #lookZone { position: fixed; bottom: 0; height: 68%; width: 50%; touch-action: none; z-index: 1; }
+  .panel { z-index: 2; } .tb, #sysBtns { z-index: 3; } #joyBase { z-index: 2; }
   #joyZone { left: 0; } #lookZone { right: 0; }
   #joyBase { position: fixed; width: 110px; height: 110px; border-radius: 50%; display: none; pointer-events: none;
     background: rgba(255,255,255,0.10); border: 2px solid rgba(255,255,255,0.35); }
@@ -90,7 +98,7 @@
   #bBlock { right: 26px; bottom: 124px; width: 66px; height: 66px; }
   #bDodge { right: 108px; bottom: 96px; width: 60px; height: 60px; }
   #bKick { right: 186px; bottom: 104px; width: 56px; height: 56px; font-size: 16px; }
-  body.touch #help.show { display: block; left: 50%; top: 50%; right: auto; bottom: auto; transform: translate(-50%,-50%); z-index: 6; max-width: 86vw; background: rgba(20,22,24,0.94); }
+  body.touch #help.show { z-index: 6; display: block; left: 50%; top: 50%; right: auto; bottom: auto; transform: translate(-50%,-50%); z-index: 6; max-width: 86vw; background: rgba(20,22,24,0.94); }
   body.touch #help .kb { display: none; }
   body.touch #help.show { max-height: 84vh; overflow: auto; font-size: 13px; }
   body.touch #help h4 { margin-top: 0; }
@@ -100,11 +108,15 @@
   #sysBtns { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); display: flex; gap: 6px; }
   #sysBtns button { border-radius: 6px; border: 1px solid rgba(255,255,255,0.4); background: rgba(20,22,24,0.7); color: #f1efe8;
     font: 600 13px/1 inherit; font-family: inherit; padding: 9px 10px; touch-action: none; }
-  @media (max-height: 500px) { body.touch #foeDoll { width: 63px; height: 105px; } body.touch #aim { margin-top: 2px; font-size: 12px; } }
+  @media (max-height: 500px) {
+    body.touch #foe { padding: 4px 8px; } body.touch #foe .title { display: none; }
+    body.touch #foeDoll { width: 93px; height: 155px; } body.touch #aim { margin-top: 0; font-size: 14px; }
+    #bBlock { bottom: 112px; }
+  }
   @media (max-width: 600px) {
     body.touch #sysBtns { left: 8px; top: 84px; transform: none; }
     body.touch #log { top: 128px; }
-    body.touch #foeDoll { width: 84px; height: 140px; }
+    body.touch #foeDoll { width: 126px; height: 210px; }
   }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -121,7 +133,7 @@
 <div id="banner"></div>
 <div id="foe" class="panel">
   <div class="title">敵人</div>
-  <svg id="foeDoll" width="96" height="160" viewBox="0 0 60 100"></svg>
+  <svg id="foeDoll" width="138" height="230" viewBox="0 0 60 100"></svg>
   <div id="aim"></div>
 </div>
 <div id="me" class="panel">
@@ -171,8 +183,10 @@
     <button id="mSolo" class="primary">單人練習</button>
     <button id="mHost">開房對戰（1 對 1）</button>
     <button id="mStyle"></button>
+    <div class="pick"><button id="mMePrev">◀</button><span id="mMe"></span><button id="mMeNext">▶</button></div>
+    <div class="pick"><button id="mFoePrev">◀</button><span id="mFoe"></span><button id="mFoeNext">▶</button></div>
     <p id="mNote"></p>
-    <p style="font-size:11px;opacity:0.6">寫實角色 Sintel © Blender Studio（CC-BY）；動畫與武器取自 Mesh2Motion（CC0，部分動畫來自 Quaternius）；可愛角色 KayKit（CC0）</p>
+    <p style="font-size:11px;opacity:0.6">Sintel、Jay © Blender Studio（CC-BY）；其他寫實角色、動畫與武器取自 Mesh2Motion（CC0，作者 Quaternius、elbolilloduro、Kenney）；可愛角色 KayKit（CC0）</p>
   </div>
   <div id="menuLobby" hidden>
     <p>請對手連上同一個 Wi-Fi，用手機相機掃這個 QR code，或在瀏覽器輸入網址。</p>
@@ -332,7 +346,8 @@ scene.add(sun);
 // ---------------------------------------------------------------------
 // 連線狀態。mode：solo 單人、host 房主（負責計算戰鬥）、guest 挑戰者（只送操作、收畫面狀態）
 // ---------------------------------------------------------------------
-const NET = { mode: 'solo', ws: null, server: false, peer: false, rec: false, ev: [], acc: 0, round: 0, lastRound: -1,
+const NET = { mode: 'solo', ws: null, server: false, peer: false, rec: false, ev: [], acc: 0, round: 0, lastKey: '', loading: false,
+  chars: ['', ''], guestChar: '', helloTimer: 0,
   remote: { mx: 0, mz: 0, block: false, sprint: false, q: [] } };
 NET.send = o => { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); };
 let F = [];                      // F[0] 是房主的角色，F[1] 是另一方；訊息裡用 §0 / §1 代表，顯示時才換成「你」或「對手」
@@ -483,10 +498,20 @@ function say(text, cls = '') {
 const STYLE_DEFS = {
   real: {
     label: '寫實', scale: 1, runSpeed: 3.6, backSpeed: 1.5, legLean: 0.15,
-    models: { knight: 'assets/real/sintel.glb', barbarian: 'assets/real/mannequin.glb' },
-    props: { knight: { weapon: 'assets/real/sword_A.glb', shield: 'assets/real/shield_B.glb' },
-             barbarian: { weapon: 'assets/real/sword_C.glb', shield: 'assets/real/shield_A.glb' } },
-    animDir: 'assets/real/anim/',
+    // 可選角色：都綁在同一副骨架上，共用動畫。pelvis 是骨盆高度的修正倍率（身材比例不同的模型才需要）
+    dir: 'assets/real/', animDir: 'assets/real/anim/', defaults: ['sintel', 'mannequin'],
+    chars: {
+      sintel:     { name: 'Sintel 女劍士', file: 'sintel', weapon: 'sword_A', shield: 'shield_B' },
+      jay:        { name: 'Jay 街頭少年', file: 'jay', weapon: 'sword_B', shield: 'shield_A' },
+      mannequin:  { name: '木人（男）', file: 'mannequin', weapon: 'sword_C', shield: 'shield_A' },
+      mannequinF: { name: '木人（女）', file: 'mannequin-female', weapon: 'sword_B', shield: 'shield_B' },
+      killer:     { name: '狼面殺手', file: 'psx-killer-05', weapon: 'axe_A', shield: 'shield_C', pelvis: 1.05 },
+      police:     { name: '警察', file: 'psx-18-police', weapon: 'hammer_A', shield: 'shield_B' },
+      doctor:     { name: '醫生', file: 'psx-26-doctor', weapon: 'dagger_A', shield: 'shield_A' },
+      hazmat:     { name: '防護衣', file: 'psx-28-hm', weapon: 'sword_D', shield: 'shield_B', pelvis: 1.05 },
+      monster:    { name: '怪物', file: 'psx-monster', weapon: 'axe_B', shield: 'shield_C', pelvis: 1.37 },
+      zombie:     { name: '殭屍', file: 'zombie', weapon: 'axe_C', shield: 'shield_C' },
+    },
     bones: { slotR: 'hand_r', slotL: 'hand_l', head: 'head', torso: 'spine_03', armR: 'lowerarm_r', armL: 'lowerarm_l', legR: 'calf_r', legL: 'calf_l' },
     armBones: { armR: ['upperarm_r', 'lowerarm_r', 'hand_r'], armL: ['upperarm_l', 'lowerarm_l', 'hand_l'] },
     anims: { idle: 'idle-sword', idleUnarmed: 'one-hand-weapon-idle', run: 'jog', sprint: 'sprint', back: 'walk-backwards',
@@ -501,6 +526,7 @@ const STYLE_DEFS = {
   },
   cute: {
     label: '可愛', scale: 0.75, runSpeed: 4.4, backSpeed: 2.2, legLean: 0.3,
+    defaults: ['knight', 'barbarian'], chars: { knight: { name: '騎士' }, barbarian: { name: '蠻族戰士' } },
     native: { knight: { prefix: 'Knight', weapon: '1H_Sword', shield: 'Round_Shield', hat: 'Knight_Helmet' },
               barbarian: { prefix: 'Barbarian', weapon: '1H_Axe', shield: 'Barbarian_Round_Shield', hat: 'Barbarian_Hat' } },
     hide: ['1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Spike_Shield', '2H_Sword', '1H_Axe_Offhand', '2H_Axe', 'Mug'],
@@ -520,6 +546,13 @@ const STYLE_DEFS = {
 let STYLE = 'real';
 try { const saved = localStorage.getItem('aifight.style'); if (saved && STYLE_DEFS[saved]) STYLE = saved; } catch (err) { /* 沒有儲存空間也沒關係 */ }
 const ASSETS = {};               // ASSETS[風格] = { models, props, clips, limp }
+// 每種風格各記一組選擇：[自己的角色, 單人練習的對手]
+const PICK = { real: [...STYLE_DEFS.real.defaults], cute: [...STYLE_DEFS.cute.defaults] };
+try {
+  const saved = JSON.parse(localStorage.getItem('aifight.pick') || '{}');
+  for (const st in PICK) if (Array.isArray(saved[st])) saved[st].slice(0, 2).forEach((id, i) => { if (STYLE_DEFS[st].chars[id]) PICK[st][i] = id; });
+} catch (err) { /* 用預設角色 */ }
+const validChar = (style, id, fallback) => (STYLE_DEFS[style].chars[id] ? id : STYLE_DEFS[style].defaults[fallback]);
 
 // 寫實風格的模型是一整塊，依每個頂點主要跟著哪根骨頭，切成六個部位的網格（共用同一副骨架）
 function partOfBone(name) {
@@ -588,27 +621,38 @@ async function loadCute() {                     // KayKit Adventurers：模型�
   for (const key in def.anims) clips[key] = byName[def.anims[key]];
   ASSETS.cute = { models: { knight: k.scene, barbarian: b.scene }, props: null, clips, limp: limpPose(def, clips.idle) };
 }
-async function loadReal() {                     // Sintel（Blender Studio）與 Mesh2Motion 的動畫、道具
-  const def = STYLE_DEFS.real;
-  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-  const models = {}, props = {}, clips = {}, files = {};
-  const jobs = [];
-  for (const kind in def.models) {
-    jobs.push(loader.loadAsync(def.models[kind]).then(g => { splitParts(g.scene); models[kind] = g.scene; }));
-    props[kind] = {};
-    for (const slot in def.props[kind]) jobs.push(loader.loadAsync(def.props[kind][slot]).then(g => { props[kind][slot] = g.scene; }));
-  }
-  for (const file of new Set(Object.values(def.anims))) jobs.push(loader.loadAsync(def.animDir + file + '.glb').then(g => { files[file] = g.animations[0]; }));
-  await Promise.all(jobs);
+const realLoader = new GLTFLoader(); realLoader.setMeshoptDecoder(MeshoptDecoder);
+async function loadReal() {                     // Mesh2Motion 的人形骨架：動畫先載入，角色用到才載入
+  const def = STYLE_DEFS.real, clips = {}, files = {};
+  await Promise.all([...new Set(Object.values(def.anims))].map(file =>
+    realLoader.loadAsync(def.animDir + file + '.glb').then(g => { files[file] = g.animations[0]; })));
   for (const key in def.anims) clips[key] = files[def.anims[key]];
-  ASSETS.real = { models, props, clips, limp: limpPose(def, clips.idleUnarmed) };
+  ASSETS.real = { models: {}, props: {}, propFiles: {}, clips, limp: limpPose(def, clips.idleUnarmed) };
 }
+// 確保某個角色已載入（模型、武器、盾）。同一個角色只會載入一次。
+const charJobs = {};
+function ensureChar(style, id) {
+  const A = ASSETS[style], def = STYLE_DEFS[style];
+  if (!A || !def.chars[id]) return Promise.reject(new Error('沒有這個角色：' + id));
+  if (A.models[id]) return Promise.resolve();
+  const key = style + ':' + id;
+  if (charJobs[key]) return charJobs[key];
+  const c = def.chars[id];
+  const prop = name => A.propFiles[name] || (A.propFiles[name] = realLoader.loadAsync(def.dir + name + '.glb').then(g => g.scene));
+  charJobs[key] = Promise.all([realLoader.loadAsync(def.dir + c.file + '.glb'), prop(c.weapon), prop(c.shield)]).then(([g, weapon, shield]) => {
+    splitParts(g.scene); A.props[id] = { weapon, shield }; A.models[id] = g.scene;
+  }).catch(err => { delete charJobs[key]; throw err; });
+  return charJobs[key];
+}
+const ensureChars = (style, ids) => Promise.all(ids.map(id => ensureChar(style, id)));
 async function loadAssets() {
   const results = await Promise.allSettled([loadCute(), loadReal()]);
   if (results[1].status === 'rejected') console.warn('寫實風格載入失敗', results[1].reason);
   if (results[0].status === 'rejected') console.warn('可愛風格載入失敗', results[0].reason);
   if (!ASSETS[STYLE]) STYLE = ASSETS.real ? 'real' : 'cute';
   if (!ASSETS[STYLE]) throw new Error('角色模型載入失敗');
+  try { await ensureChars(STYLE, PICK[STYLE]); }
+  catch (err) { PICK[STYLE] = [...STYLE_DEFS[STYLE].defaults]; await ensureChars(STYLE, PICK[STYLE]); }
 }
 
 // ---------------------------------------------------------------------
@@ -620,7 +664,8 @@ const tmpV = new THREE.Vector3(), tmpBox = new THREE.Box3();
 
 class Fighter {
   // isPlayer：這台裝置上自己操作的角色；kind：外觀；isAI：由電腦控制；idx：0 房主、1 另一方
-  constructor(isPlayer, kind = isPlayer ? 'knight' : 'barbarian', isAI = !isPlayer, idx = isPlayer ? 0 : 1) {
+  constructor(isPlayer, kind, isAI = !isPlayer, idx = isPlayer ? 0 : 1) {
+    if (!ASSETS[STYLE].models[kind]) kind = STYLE_DEFS[STYLE].defaults.find(id => ASSETS[STYLE].models[id]);   // 還沒載入就用預設角色
     this.isPlayer = isPlayer; this.kind = kind; this.isAI = isAI; this.idx = idx;
     this.label = '§' + idx;
     const S = STYLE_DEFS[STYLE], A = ASSETS[STYLE];
@@ -646,6 +691,7 @@ class Fighter {
       this.shield = A.props[kind].shield.clone(); this.slotL.add(this.shield);
     }
     const B = S.bones;
+    this.pelvis = get('pelvis'); this.pelvisScale = (S.chars[kind] && S.chars[kind].pelvis) || 1;
     this.bones = { head: get(B.head), torso: get(B.torso), armR: get(B.armR), armL: get(B.armL), legR: get(B.legR), legL: get(B.legL) };
     this.armBones = { armR: S.armBones.armR.map(get), armL: S.armBones.armL.map(get) };
     model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
@@ -988,6 +1034,7 @@ class Fighter {
         }
     }
     this.mixer.update(dt);
+    if (this.pelvisScale !== 1 && this.pelvis) this.pelvis.position.multiplyScalar(this.pelvisScale);
     // 殘廢但沒斷的手臂：固定在下垂的待機姿勢
     for (const key of ['armR', 'armL']) {
       if (this.parts[key].level < 3 || this.dead) continue;
@@ -1118,7 +1165,7 @@ let player, enemy, enemyCount = 0;
 const ai = { cool: 1.2, mode: 'fight', seenAtk: null, wantBlock: false, strafe: 1, strafeT: 0 };
 function spawnEnemy() {
   if (enemy) enemy.dispose();
-  enemy = new Fighter(false, 'barbarian', true, 1); F = [player, enemy];
+  enemy = new Fighter(false, PICK[STYLE][1], true, 1); F = [player, enemy];
   const a = player ? player.yaw : 0;
   let ex = (player ? player.x : 0) + Math.sin(a) * 8, ez = (player ? player.z : -4) + Math.cos(a) * 8;
   const r = Math.hypot(ex, ez);
@@ -1135,16 +1182,16 @@ function resetAll() {
   if (enemy) { enemy.dispose(); enemy = null; }
   enemyCount = 0; camInit = false; freeze = slow = shake = hurt = 0; buffered = null;
   NET.remote.q.length = 0; NET.remote.mx = NET.remote.mz = 0; NET.remote.block = NET.remote.sprint = false;
-  if (NET.mode === 'guest') {                  // 挑戰者：自己是蠻族（F[1]），房主是騎士（F[0]）
-    player = new Fighter(true, 'barbarian', false, 1); enemy = new Fighter(false, 'knight', false, 0); F = [enemy, player];
+  if (NET.mode === 'guest') {                  // 挑戰者：自己是 F[1]，房主是 F[0]，角色由房主的狀態決定
+    player = new Fighter(true, NET.chars[1], false, 1); enemy = new Fighter(false, NET.chars[0], false, 0); F = [enemy, player];
     player.root.position.set(0, 0, 4); player.yaw = Math.PI; enemy.root.position.set(0, 0, -4); enemy.yaw = 0;
     camYaw = Math.PI + CFG.camLockOffset;
     return;
   }
-  player = new Fighter(true, 'knight', false, 0);
+  player = new Fighter(true, PICK[STYLE][0], false, 0);
   player.root.position.set(0, 0, -4); player.yaw = 0; camYaw = CFG.camLockOffset;
   if (NET.mode === 'host') {
-    enemy = new Fighter(false, 'barbarian', false, 1); F = [player, enemy];
+    enemy = new Fighter(false, NET.guestChar, false, 1); F = [player, enemy];
     enemy.root.position.set(0, 0, 4); enemy.yaw = Math.PI;
     say('對戰開始', 'key');
   } else spawnEnemy();
@@ -1469,8 +1516,8 @@ function makeDoll(svg, mirror, onPick) {
       const p = parts[k], { r, t } = el[k];
       r.setAttribute('fill', DOLL_FILL[p.level]);
       r.setAttribute('fill-opacity', p.severed ? 0.35 : 1);
-      r.setAttribute('stroke', k === selected ? '#ffffff' : '#2a2a2a');
-      r.setAttribute('stroke-width', k === selected ? 2.4 : 0.8);
+      r.setAttribute('stroke', k === selected ? '#ffd84a' : '#2a2a2a');
+      r.setAttribute('stroke-width', k === selected ? 3.2 : 0.8);
       r.setAttribute('stroke-dasharray', p.severed ? '3 2' : '');
       t.textContent = p.severed ? '斷' : DOLL_MARK[p.level];
       t.setAttribute('fill', p.level >= 3 ? '#ffffff' : '#222222');
@@ -1608,7 +1655,7 @@ function hostTick(raw) {
   NET.acc += raw;
   if (NET.acc < 1 / 30) return;
   NET.acc = 0;
-  NET.send({ t: 's', r: NET.round, sty: STYLE, f: [snapFighter(F[0]), snapFighter(F[1])], ev: NET.ev });
+  NET.send({ t: 's', r: NET.round, sty: STYLE, ch: [F[0].kind, F[1].kind], f: [snapFighter(F[0]), snapFighter(F[1])], ev: NET.ev });
   NET.ev = [];
 }
 // ---- 挑戰者：套用房主送來的狀態 ----
@@ -1643,9 +1690,22 @@ function playEvent(e) {
   }
 }
 function applySnapshot(m) {
-  if (!Array.isArray(m.f) || m.f.length !== 2) return;
-  if (m.sty !== STYLE && ASSETS[m.sty]) { STYLE = m.sty; NET.lastRound = -1; }      // 角色風格跟著房主
-  if (m.r !== NET.lastRound) { NET.lastRound = m.r; NET.mode = 'guest'; resetAll(); showMenu(null); say('對戰開始', 'key'); }
+  if (!Array.isArray(m.f) || m.f.length !== 2 || NET.loading) return;
+  const ch = Array.isArray(m.ch) ? m.ch : [];
+  const key = `${m.sty}|${ch.join(',')}|${m.r}`;
+  if (key !== NET.lastKey) {                     // 新的一場：風格與雙方角色跟著房主，先載入需要的模型再開始
+    if (!ASSETS[m.sty]) return;
+    NET.lastKey = key; NET.loading = true;
+    const chars = [validChar(m.sty, ch[0], 0), validChar(m.sty, ch[1], 1)];
+    ensureChars(m.sty, chars).then(() => {
+      NET.loading = false;
+      if (!NET.ws) return;
+      STYLE = m.sty; NET.chars = chars; NET.mode = 'guest';
+      resetAll(); showMenu(null); say('對戰開始', 'key');
+    }).catch(() => { NET.loading = false; NET.lastKey = ''; });
+    return;
+  }
+  if (NET.mode !== 'guest') return;
   applyFighter(F[0], m.f[0]); applyFighter(F[1], m.f[1]);
   if (Array.isArray(m.ev)) for (const e of m.ev) if (Array.isArray(e)) playEvent(e);
 }
@@ -1675,10 +1735,43 @@ function stepGuest(raw) {
 const $id = id => document.getElementById(id);
 const menuEl = $id('menu');
 let paused = true;
+let previewing = false;
 function showMenu(which) {                  // which：'main'、'lobby'、'join'，或 null 關閉選單開始遊戲
   menuEl.style.display = which ? 'flex' : 'none';
+  document.body.classList.toggle('inmenu', !!which);
   paused = !!which;
   for (const k of ['main', 'lobby', 'join']) $id('menu' + k[0].toUpperCase() + k.slice(1)).hidden = k !== which;
+  previewing = which === 'main';
+  menuEl.classList.toggle('preview', previewing);
+  if (previewing) preview();
+}
+// 主選單的角色預覽：兩個角色面向鏡頭站好
+function preview() {
+  NET.mode = 'solo'; resetAll();
+  player.root.position.set(-0.75, 0, 0); player.yaw = 0.4; enemy.root.position.set(0.75, 0, 0); enemy.yaw = -0.4;
+  if (camera.aspect < 1) { camera.position.set(0, 1.7, 7.4); camera.lookAt(0, 0.35, 0); }
+  else { camera.position.set(-1.0, 1.3, 4.8); camera.lookAt(-1.0, 0.95, 0); }
+  updateHud(); updatePickLabels();
+}
+function updatePickLabels() {
+  const def = STYLE_DEFS[STYLE];
+  $id('mStyle').textContent = `角色風格：${def.label}（點一下切換）`;
+  $id('mMe').textContent = '你：' + def.chars[PICK[STYLE][0]].name;
+  $id('mFoe').textContent = '單人對手：' + def.chars[PICK[STYLE][1]].name;
+}
+let pickBusy = false;
+async function cyclePick(slot, dir) {
+  if (pickBusy) return;
+  const ids = Object.keys(STYLE_DEFS[STYLE].chars), cur = ids.indexOf(PICK[STYLE][slot]);
+  const id = ids[(cur + dir + ids.length) % ids.length];
+  pickBusy = true; $id(slot ? 'mFoe' : 'mMe').textContent = '載入中…';
+  try {
+    await ensureChar(STYLE, id);
+    PICK[STYLE][slot] = id;
+    try { localStorage.setItem('aifight.pick', JSON.stringify(PICK)); } catch (err) { /* 只在這次生效 */ }
+  } catch (err) { say('這個角色載入失敗', 'bad'); }
+  pickBusy = false;
+  if (previewing) preview(); else updatePickLabels();
 }
 function netClose() { const ws = NET.ws; NET.ws = null; NET.peer = false; NET.rec = false; NET.ev = []; if (ws) { ws.onclose = null; try { ws.close(); } catch (err) { /* 已關閉 */ } } }
 function netOpen(role, onMsg, onClose) {
@@ -1706,8 +1799,14 @@ function startHost() {
   }).catch(() => { $id('lobbyState').textContent = '讀不到區網位址'; });
   netOpen('host', m => {
     if (m.t === '_peer') {
-      if (m.on) { NET.mode = 'host'; NET.peer = true; NET.rec = true; NET.ev = []; NET.round++; resetAll(); showMenu(null); }
-      else { NET.peer = false; NET.rec = false; backToSolo(); showMenu('lobby'); $id('lobbyState').textContent = '對手離線了，等待新的對手加入…'; }
+      clearTimeout(NET.helloTimer);
+      if (m.on) {                                   // 等挑戰者報上角色；等不到就用預設角色開始
+        NET.peer = true; $id('lobbyState').textContent = '對手已連上，準備中…';
+        NET.helloTimer = setTimeout(() => startMatch(''), 1500);
+      } else { NET.peer = false; NET.rec = false; backToSolo(); showMenu('lobby'); $id('lobbyState').textContent = '對手離線了，等待新的對手加入…'; }
+    } else if (m.t === 'hello') {
+      clearTimeout(NET.helloTimer);
+      startMatch(m.chars && typeof m.chars === 'object' ? m.chars[STYLE] : '');
     } else if (m.t === 'in') {
       const r = NET.remote; r.mx = num(m.mx, 1); r.mz = num(m.mz, 1); r.block = !!m.block; r.sprint = !!m.sprint;
     } else if (m.t === 'act' && ACTS.includes(m.k) && NET.remote.q.length < 4) {
@@ -1715,13 +1814,22 @@ function startHost() {
     }
   }, () => { backToSolo(); showMenu('main'); $id('mNote').textContent = '和伺服器的連線中斷了。'; });
 }
+function startMatch(guestChar) {                 // 房主：對手就緒，載入對手的角色後開始
+  if (!NET.peer || NET.mode === 'host') return;
+  const id = validChar(STYLE, guestChar, 1);
+  ensureChar(STYLE, id).catch(() => {}).then(() => {
+    if (!NET.peer || NET.mode === 'host') return;
+    NET.guestChar = id; NET.mode = 'host'; NET.rec = true; NET.ev = []; NET.round++;
+    resetAll(); showMenu(null);
+  });
+}
 function startJoin() {
   showMenu('join'); $id('joinState').textContent = '連線中…';
-  NET.lastRound = -1;
+  NET.lastKey = ''; NET.loading = false;
   netOpen('guest', m => {
     if (m.t === '_nohost') $id('joinState').textContent = '還沒有人開房。請房主先按「開房對戰」，再重新連線。';
     else if (m.t === '_full') $id('joinState').textContent = '房間已經有挑戰者了。';
-    else if (m.t === '_peer' && m.on) $id('joinState').textContent = '已連上房主，準備開始…';
+    else if (m.t === '_peer' && m.on) { $id('joinState').textContent = '已連上房主，準備開始…'; NET.send({ t: 'hello', chars: { real: PICK.real[0], cute: PICK.cute[0] } }); }
     else if (m.t === '_peer' && !m.on) { backToSolo(); showMenu('join'); $id('joinState').textContent = '房主離線了。'; }
     else if (m.t === 's') applySnapshot(m);
   }, () => { if (NET.mode === 'guest') { backToSolo(); showMenu('join'); $id('joinState').textContent = '連線中斷了。'; } });
@@ -1730,12 +1838,19 @@ function setStyle(name) {
   if (!STYLE_DEFS[name] || !ASSETS[name]) return false;
   STYLE = name;
   try { localStorage.setItem('aifight.style', name); } catch (err) { /* 不能儲存就只在這次生效 */ }
-  $id('mStyle').textContent = `角色風格：${STYLE_DEFS[STYLE].label}（點一下切換）`;
   return true;
 }
-$id('mStyle').addEventListener('click', () => {
-  if (setStyle(STYLE === 'real' ? 'cute' : 'real')) { NET.mode = 'solo'; resetAll(); step(0); }
+$id('mStyle').addEventListener('click', async () => {
+  if (pickBusy) return;
+  const next = STYLE === 'real' ? 'cute' : 'real';
+  if (!ASSETS[next]) return;
+  pickBusy = true;
+  try { await ensureChars(next, PICK[next]); setStyle(next); } catch (err) { say('這個風格載入失敗', 'bad'); }
+  pickBusy = false;
+  preview();
 });
+$id('mMePrev').addEventListener('click', () => cyclePick(0, -1)); $id('mMeNext').addEventListener('click', () => cyclePick(0, 1));
+$id('mFoePrev').addEventListener('click', () => cyclePick(1, -1)); $id('mFoeNext').addEventListener('click', () => cyclePick(1, 1));
 $id('mSolo').addEventListener('click', () => { netClose(); backToSolo(); showMenu(null); });
 $id('mHost').addEventListener('click', startHost);
 $id('mBack').addEventListener('click', () => { netClose(); backToSolo(); showMenu('main'); });
@@ -1745,7 +1860,7 @@ let last = performance.now(), running = true;
 function frame(now) {
   if (!running) return;
   const raw = Math.min(0.05, (now - last) / 1000); last = now;
-  if (paused) { /* 選單開著：畫面停住 */ }
+  if (paused) { if (previewing) { player.pose(raw); enemy.pose(raw); } }   // 選單開著：戰鬥暫停，預覽的角色照常播放待機動作
   else if (NET.mode === 'guest') stepGuest(raw);
   else {
     let dt = raw;
@@ -1781,7 +1896,7 @@ window.__game = {
   render() { renderer.render(scene, camera); },
   renderRaw() { renderer.render(scene, camera); }, camera,
   stop() { running = false; },
-  spawnEnemy, resetAll, setStyle, get style() { return STYLE; }, NET, showMenu, startHost, startJoin, hostTick, stepGuest,
+  spawnEnemy, resetAll, setStyle, cyclePick, PICK, STYLE_DEFS, get style() { return STYLE; }, NET, showMenu, startHost, startJoin, hostTick, stepGuest,
   get paused() { return paused; },
 };
 </script>
