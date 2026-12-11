@@ -19,6 +19,17 @@ node server/server.mjs
 
 只想自己玩就按「單人練習」。
 
+## Android App
+
+每次推送到 `main`，GitHub Actions 會建置 APK 並發布到 [latest release](https://github.com/znikang/ai-fight/releases/tag/latest)。
+
+```bash
+./scripts/install-android.sh            # 下載最新版，裝到 USB 連線的手機並開啟
+./scripts/install-android.sh --help     # 無線偵錯、安裝本機 APK 等其他用法
+```
+
+App 內建和 `server/server.mjs` 相同的區網伺服器：在 App 裡按「開房對戰」，對手用任何手機（Android 或 iPhone）的相機掃 QR code，就會在瀏覽器裡加入，不需要安裝 App。兩支手機要在同一個 Wi-Fi，或由房主開熱點讓對手連進來。
+
 ## 玩法
 
 - 六個部位（頭、軀幹、慣用手、非慣用手、左腿、右腿）各有完好、輕傷、重傷、殘廢四級。
@@ -36,12 +47,14 @@ node server/server.mjs
 | `web/models.js` | 角色模型與動畫，以 base64 內嵌 |
 | `web/vendor/` | Three.js、QR code 產生器，隨專案附上，沒有網際網路也能玩 |
 | `server/server.mjs` | 區網伺服器：提供網頁，並在房主與挑戰者之間轉送訊息 |
+| `android/` | Android App：全螢幕 WebView 加上內建伺服器（`GameServer.java`） |
+| `scripts/install-android.sh` | 下載最新 APK 並安裝到手機 |
 
 ## 連線方式
 
 - 房主的裝置負責計算整場戰鬥，每秒 30 次把雙方狀態和特效事件送給挑戰者。
 - 挑戰者只送出操作（移動、格擋、出招），畫面依房主送來的狀態顯示。
-- 伺服器不懂遊戲規則，只把一方的訊息原封不動轉給另一方。之後 Android / iOS App 內建的伺服器會做一樣的事。
+- 伺服器不懂遊戲規則，只把一方的訊息原封不動轉給另一方。Android App 內建的伺服器做一樣的事；iOS App 尚未完成。
 
 ## 素材與授權
 
