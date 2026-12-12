@@ -75,6 +75,8 @@ iOS App 和 Android App 一樣內建區網伺服器，iPhone 也能開房；對�
 
 要加新角色，把綁在同一套骨架上的 `.glb` 放進 `web/assets/real/`，在 `web/index.html` 的 `STYLE_DEFS.real.chars` 加一行（名稱、檔名、武器、盾）即可；動畫對應表也在同一處。
 
+
+「繪本」風格沿用寫實風格的角色與動畫，改成大頭短身的比例、三階卡通著色加描邊，場景換成暖色的天空與柔和的光。主選單的「角色風格」按鈕依序切換寫實、繪本、可愛。
 ## iOS 上架
 
 上架前的檢查清單、商店資料草稿與截圖在 [ios/AppStore.md](ios/AppStore.md)。隱私權政策與支援頁在 `docs/`，由 GitHub Pages 發布。
