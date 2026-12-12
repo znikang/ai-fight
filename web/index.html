@@ -354,50 +354,19 @@ scene.background = new THREE.Color(0xa9bac6);
 scene.fog = new THREE.Fog(0xa9bac6, 30, 75);
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
 
-const hemi = new THREE.HemisphereLight(0xffffff, 0x55603f, 1.0); scene.add(hemi);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x55603f, 1.0));
 const sun = new THREE.DirectionalLight(0xfff1d8, 1.7);
 sun.position.set(9, 16, 6); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
 scene.add(sun);
-// 場景外觀跟著角色風格走：寫實與可愛用原本的樣子，繪本風格換成暖色天空、柔和的光
-const LOOK_MATS = { grass: new THREE.MeshStandardMaterial({ color: 0x66774d, roughness: 1 }),
-  dirt: new THREE.MeshStandardMaterial({ color: 0x8c7b5d, roughness: 1 }), wood: new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 }) };
-const LOOKS = {
-  base:  { sky: 0xa9bac6, fogNear: 30, fogFar: 75, hemiSky: 0xffffff, hemiGround: 0x55603f, hemi: 1.0, sun: 0xfff1d8, sunI: 1.7, grass: 0x66774d, dirt: 0x8c7b5d, wood: 0x5a4632 },
-  story: { sky: 0xf2d6ae, fogNear: 14, fogFar: 55, hemiSky: 0xfff3dc, hemiGround: 0x8a6f58, hemi: 1.25, sun: 0xffe2b8, sunI: 1.35, grass: 0x9fae6a, dirt: 0xc9a77a, wood: 0x7a5236 },
-};
-let lookOf = '';
-function applyLook(style) {
-  const L = LOOKS[style === 'story' ? 'story' : 'base'];
-  if (lookOf === L) return; lookOf = L;
-  scene.background.setHex(L.sky); scene.fog.color.setHex(L.sky); scene.fog.near = L.fogNear; scene.fog.far = L.fogFar;
-  hemi.color.setHex(L.hemiSky); hemi.groundColor.setHex(L.hemiGround); hemi.intensity = L.hemi;
-  sun.color.setHex(L.sun); sun.intensity = L.sunI;
-  LOOK_MATS.grass.color.setHex(L.grass); LOOK_MATS.dirt.color.setHex(L.dirt); LOOK_MATS.wood.color.setHex(L.wood);
-}
-// 繪本風格：三階的卡通明暗，加上往外推的描邊（背面外殼）
-const TOON_GRAD = (() => { const t = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 175, 175, 175, 255, 255, 255, 255, 255]), 3, 1);
-  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
-function toonOf(m) {
-  return new THREE.MeshToonMaterial({ color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1), map: m.map || null,
-    gradientMap: TOON_GRAD, vertexColors: !!m.vertexColors, transparent: m.transparent, alphaTest: m.alphaTest, side: m.side,
-    emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0, 0, 0), emissiveMap: m.emissiveMap || null });
-}
-const OUTLINE_MAT = new THREE.MeshBasicMaterial({ color: 0x3a2418, side: THREE.BackSide });
-OUTLINE_MAT.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += normalize( normal ) * 0.014;'); };
-function addOutline(o) {
-  if (!o.isSkinnedMesh) return;
-  const ol = new THREE.SkinnedMesh(o.geometry, OUTLINE_MAT);
-  ol.bind(o.skeleton, o.bindMatrix); ol.frustumCulled = false; ol.castShadow = false; ol.name = 'OUTLINE'; o.add(ol);
-}
 
 {
-  const grass = new THREE.Mesh(new THREE.CircleGeometry(80, 48), LOOK_MATS.grass);
+  const grass = new THREE.Mesh(new THREE.CircleGeometry(80, 48), new THREE.MeshStandardMaterial({ color: 0x66774d, roughness: 1 }));
   grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true; scene.add(grass);
-  const dirt = new THREE.Mesh(new THREE.CircleGeometry(CFG.arenaR, 48), LOOK_MATS.dirt);
+  const dirt = new THREE.Mesh(new THREE.CircleGeometry(CFG.arenaR, 48), new THREE.MeshStandardMaterial({ color: 0x8c7b5d, roughness: 1 }));
   dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.01; dirt.receiveShadow = true; scene.add(dirt);
-  const wood = LOOK_MATS.wood;
+  const wood = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 });
   const postGeo = new THREE.BoxGeometry(0.2, 1.2, 0.2);
   for (let i = 0; i < 32; i++) {
     const a = i / 32 * Math.PI * 2;
@@ -611,13 +580,11 @@ const STYLE_DEFS = {
     holdBlock: 0, loopStagger: false, loopDying: false, exhaustRate: 2.6, exhaustLean: 0.5, downRate: 3,
   },
 };
-// 繪本：沿用寫實風格的角色與動畫，改成大頭短身的比例、卡通著色與描邊
-STYLE_DEFS.story = { ...STYLE_DEFS.real, label: '繪本', assets: 'real', scale: 0.82, headScale: 1.35, toon: true, runSpeed: 3.9, backSpeed: 1.7 };
 let STYLE = 'real';
 try { const saved = localStorage.getItem('aifight.style'); if (saved && STYLE_DEFS[saved]) STYLE = saved; } catch (err) { /* 沒有儲存空間也沒關係 */ }
 const ASSETS = {};               // ASSETS[風格] = { models, props, clips, limp }
 // 每種風格各記一組選擇：[自己的角色, 單人練習的對手]
-const PICK = { real: [...STYLE_DEFS.real.defaults], cute: [...STYLE_DEFS.cute.defaults], story: ['sintel', 'mannequinF'] };
+const PICK = { real: [...STYLE_DEFS.real.defaults], cute: [...STYLE_DEFS.cute.defaults] };
 try {
   const saved = JSON.parse(localStorage.getItem('aifight.pick') || '{}');
   for (const st in PICK) if (Array.isArray(saved[st])) saved[st].slice(0, 2).forEach((id, i) => { if (STYLE_DEFS[st].chars[id]) PICK[st][i] = id; });
@@ -698,12 +665,10 @@ async function loadReal() {                     // Mesh2Motion 的人形骨架�
     realLoader.loadAsync(def.animDir + file + '.glb').then(g => { files[file] = g.animations[0]; })));
   for (const key in def.anims) clips[key] = files[def.anims[key]];
   ASSETS.real = { models: {}, props: {}, propFiles: {}, clips, limp: limpPose(def, clips.idleUnarmed) };
-  ASSETS.story = ASSETS.real;
 }
 // 確保某個角色已載入（模型、武器、盾）。同一個角色只會載入一次。
 const charJobs = {};
 function ensureChar(style, id) {
-  if (STYLE_DEFS[style] && STYLE_DEFS[style].assets) return ensureChar(STYLE_DEFS[style].assets, id);   // 共用另一個風格的模型
   const A = ASSETS[style], def = STYLE_DEFS[style];
   if (!A || !def.chars[id]) return Promise.reject(new Error('沒有這個角色：' + id));
   if (A.models[id]) return Promise.resolve();
@@ -767,10 +732,6 @@ class Fighter {
     this.bones = { head: get(B.head), torso: get(B.torso), armR: get(B.armR), armL: get(B.armL), legR: get(B.legR), legL: get(B.legL) };
     this.armBones = { armR: S.armBones.armR.map(get), armL: S.armBones.armL.map(get) };
     model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-    if (S.toon) {
-      for (const k of PART_KEYS) for (const o of this.partObjs[k]) if (o) { o.material = toonOf(o.material); addOutline(o); }
-      for (const g of [this.weapon, this.shield]) g.traverse(o => { if (o.isMesh) o.material = toonOf(o.material); });
-    }
     this.partMats = {};
     for (const k of PART_KEYS) {
       this.partObjs[k] = this.partObjs[k].filter(Boolean);
@@ -1111,7 +1072,6 @@ class Fighter {
     }
     this.mixer.update(dt);
     if (this.pelvisScale !== 1 && this.pelvis) this.pelvis.position.multiplyScalar(this.pelvisScale);
-    if (this.S.headScale && this.bones.head) this.bones.head.scale.setScalar(this.S.headScale);
     // 殘廢但沒斷的手臂：固定在下垂的待機姿勢
     for (const key of ['armR', 'armL']) {
       if (this.parts[key].level < 3 || this.dead) continue;
@@ -1962,7 +1922,7 @@ function startJoin(host) {
   netOpen('guest', m => {
     if (m.t === '_nohost') $id('joinState').textContent = '還沒有人開房。請房主先按「開房對戰」，再重新連線。';
     else if (m.t === '_full') $id('joinState').textContent = '房間已經有挑戰者了。';
-    else if (m.t === '_peer' && m.on) { $id('joinState').textContent = '已連上房主，準備開始…'; NET.send({ t: 'hello', chars: { real: PICK.real[0], cute: PICK.cute[0], story: PICK.story[0] } }); }
+    else if (m.t === '_peer' && m.on) { $id('joinState').textContent = '已連上房主，準備開始…'; NET.send({ t: 'hello', chars: { real: PICK.real[0], cute: PICK.cute[0] } }); }
     else if (m.t === '_peer' && !m.on) { backToSolo(); showMenu('join'); $id('joinState').textContent = '房主離線了。'; }
     else if (m.t === 's') applySnapshot(m);
   }, () => { if (NET.mode === 'guest') { backToSolo(); showMenu('join'); $id('joinState').textContent = '連線中斷了。'; } });
@@ -1975,7 +1935,7 @@ function setStyle(name) {
 }
 $id('mStyle').addEventListener('click', async () => {
   if (pickBusy) return;
-  const order = ['real', 'story', 'cute'], next = order[(order.indexOf(STYLE) + 1) % order.length];
+  const next = STYLE === 'real' ? 'cute' : 'real';
   if (!ASSETS[next]) return;
   pickBusy = true;
   try { await ensureChars(next, PICK[next]); setStyle(next); } catch (err) { say('這個風格載入失敗', 'bad'); }
@@ -2040,7 +2000,6 @@ $id('mJoinSolo').addEventListener('click', () => { netClose(); backToSolo(); sho
 let last = performance.now(), running = true, shotFrames = 0, shotTick = 0;
 function frame(now) {
   if (!running) return;
-  applyLook(STYLE);
   if (window.innerWidth !== fitW || window.innerHeight !== fitH) fitScreen();
   const raw = Math.min(0.05, (now - last) / 1000); last = now;
   if (paused) { if (previewing) { player.pose(raw); enemy.pose(raw); } }   // 選單開著：戰鬥暫停，預覽的角色照常播放待機動作
