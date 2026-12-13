@@ -380,7 +380,12 @@ function applyLook(style) {
 // 繪本風格：三階的卡通明暗，加上往外推的描邊（背面外殼）
 const TOON_GRAD = (() => { const t = new THREE.DataTexture(new Uint8Array([165, 165, 165, 255, 220, 220, 220, 255, 255, 255, 255, 255]), 3, 1);
   t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+const FLAT_MATS = /^(white|iris|iris2|iris3|dark|blush|mouth|teeth|brow)$/;      // 臉上的細節：不受光、不描邊，才不會髒掉
+const TOON_SOFT = (() => { const t = new THREE.DataTexture(new Uint8Array([222, 214, 206, 255, 244, 240, 236, 255, 255, 255, 255, 255]), 3, 1);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
 function toonOf(m) {
+  if (FLAT_MATS.test(m.name)) return new THREE.MeshBasicMaterial({ name: m.name, color: m.color.clone() });
+  if (m.name === 'skin') return new THREE.MeshToonMaterial({ name: m.name, color: m.color.clone().multiplyScalar(1.55), gradientMap: TOON_SOFT, vertexColors: !!m.vertexColors });   // 皮膚的陰影放淡
   return new THREE.MeshToonMaterial({ color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1), map: m.map || null,
     name: m.name, gradientMap: TOON_GRAD, vertexColors: !!m.vertexColors, transparent: m.transparent, alphaTest: m.alphaTest, side: m.side,
     emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0, 0, 0), emissiveMap: m.emissiveMap || null });
@@ -785,7 +790,7 @@ class Fighter {
     this.limbScale = null; this.ownHead = !!cdef.ownHead;
     if (cdef.gear) for (const g of [this.weapon, this.shield]) g.scale.multiplyScalar(cdef.gear);
     if (S.toon) {
-      for (const k of PART_KEYS) for (const o of this.partObjs[k]) if (o) { const flat = /^(white|iris|iris2|dark|blush|mouth)$/.test(o.material.name); o.material = toonOf(o.material); if (!flat) addOutline(o); }
+      for (const k of PART_KEYS) for (const o of this.partObjs[k]) if (o) { const flat = FLAT_MATS.test(o.material.name); o.material = toonOf(o.material); if (!flat) addOutline(o); }
       for (const g of [this.weapon, this.shield]) g.traverse(o => { if (o.isMesh) o.material = toonOf(o.material); });
     }
     this.partMats = {};
@@ -1026,7 +1031,7 @@ class Fighter {
   // 把帶骨架的網格依目前姿勢固定成一般網格，當作掉落的斷肢
   bake(o) {
     o.updateWorldMatrix(true, false);
-    const mat = o.material.clone(); mat.emissive.setRGB(0, 0, 0);
+    const mat = o.material.clone(); if (mat.emissive) mat.emissive.setRGB(0, 0, 0);
     if (!o.isSkinnedMesh) {
       const d = new THREE.Mesh(o.geometry, mat);
       o.matrixWorld.decompose(d.position, d.quaternion, d.scale);
@@ -1706,7 +1711,7 @@ function applyGlow(raw) {
     if (f.flash[k] > 0) f.flash[k] -= raw;
     const w = f.flash[k] > 0 ? Math.min(1, f.flash[k] / 0.16) * 0.85 : 0;
     const aim = f === enemy && !enemy.dead && k === PART_KEYS[sel] ? pulse : 0;
-    for (const pm of f.partMats[k]) pm.m.emissive.setRGB(w + aim, w + aim * 0.85, w);
+    for (const pm of f.partMats[k]) if (pm.m.emissive) pm.m.emissive.setRGB(w + aim, w + aim * 0.85, w);
   }
   // 敵人預備出招時武器發紅光
   const ea = enemy.atk, wm = enemy.weaponMat;

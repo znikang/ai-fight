@@ -151,7 +151,7 @@ def decal(name, yaw, pitch, w, h, material, lift, n=28, rings=6, tilt=0.0, shape
 FS = HR.x / 0.168                               # face features were sized for a smaller head
 # eyes: smaller, with a flat heavy upper lid and a tall iris, set a little apart
 EY, EP = 0.42, -0.25                          # eyes set wide and low on a broad face
-PAL['skin2'] = (0.84, 0.68, 0.56); PAL['teeth'] = (0.97, 0.95, 0.90); PAL['iris3'] = (0.66, 0.78, 0.66)
+PAL['brow'] = PAL['hair']; PAL['skin2'] = (0.84, 0.68, 0.56); PAL['teeth'] = (0.97, 0.95, 0.90); PAL['iris3'] = (0.66, 0.78, 0.66)
 for sx in (-1, 1):
     decal(f'eye_white_{sx}', sx * EY, EP, 0.0345, 0.0365, 'white', 0.014, shape=lambda ca, sa: (ca, sa * 0.94 if sa > 0 else sa))
     cx, cp = sx * (EY - 0.012), EP - 0.006
@@ -166,15 +166,15 @@ for sx in (-1, 1):
     low = [on_head(head_dir(sx * (EY + a * 0.15), EP - 0.225 + 0.035 * a * a), 1.030) for a in [x / 3 - 1 for x in range(7)]]
     tube(f'lash_low_{sx}', low, [0.0005, 0.0011, 0.0014, 0.0014, 0.0014, 0.0011, 0.0005], 'dark', seg=6, outward=lambda p: (p - HC), flat=0.5)
     brow = [on_head(head_dir(sx * (EY - 0.17 + a * 0.34), EP + 0.36 + 0.035 * math.sin(math.pi * a) + 0.02 * a), 1.022) for a in [x / 5 for x in range(6)]]
-    tube(f'brow_{sx}', brow, [0.0016, 0.0028, 0.0030, 0.0028, 0.0022, 0.0010], 'hair', seg=8, outward=lambda p: (p - HC), flat=0.5)
+    tube(f'brow_{sx}', brow, [0.0016, 0.0028, 0.0030, 0.0028, 0.0022, 0.0010], 'brow', seg=8, outward=lambda p: (p - HC), flat=0.5)
     for i in range(3):
         st = [on_head(head_dir(sx * (0.76 + 0.07 * i) + 0.02 * k, -0.52 - 0.06 * k), 1.012) for k in (0, 1)]
         tube(f'blush_{sx}_{i}', st, [0.0014, 0.0014], 'blush', seg=6, outward=lambda p: (p - HC), flat=0.4)
 # open, cheerful mouth: dark inside, a strip of upper teeth
 mshape = lambda ca, sa: (ca * (1.0 if sa > 0 else 0.80 + 0.2 * (1 + sa)), sa * 0.55 if sa > 0 else sa)
-decal('mouth', 0.0, -0.74, 0.0250, 0.0150, 'mouth', 0.014, shape=mshape)
-decal('mouth_teeth', 0.0, -0.713, 0.0192, 0.0048, 'teeth', 0.020, shape=lambda ca, sa: (ca, sa * 0.5 if sa > 0 else sa))
-decal('nose', 0.0, -0.60, 0.0030, 0.0022, 'blush', 0.014)
+decal('mouth', 0.0, -0.68, 0.0560, 0.0340, 'mouth', 0.014, shape=mshape, n=40, rings=8)
+decal('mouth_teeth', 0.0, -0.615, 0.0450, 0.0090, 'teeth', 0.020, shape=lambda ca, sa: (ca, sa * 0.5 if sa > 0 else sa), n=40)
+decal('nose', 0.0, -0.50, 0.0030, 0.0022, 'blush', 0.014)
 
 # ---------------------------------------------------------------- hair
 def strand(name, dirs, lifts, widths, material='hair', thick=0.42, seg=12):
@@ -300,7 +300,7 @@ for side, sx in (('l', 1), ('r', -1)):
 from mathutils import noise
 for ob in COL.objects:
     me = ob.data; ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); matn = me.materials[0].name
-    flat = matn in ('white', 'iris', 'iris2', 'iris3', 'dark', 'blush', 'mouth', 'teeth', 'skin2'); zs = [v.co.z for v in me.vertices]; z0, z1 = min(zs), max(zs)
+    flat = matn in ('white', 'iris', 'iris2', 'iris3', 'dark', 'blush', 'mouth', 'teeth', 'skin2', 'brow'); zs = [v.co.z for v in me.vertices]; z0, z1 = min(zs), max(zs)
     worn = matn in ('coat', 'coat2', 'legs', 'boot', 'boot2', 'pack', 'scarf', 'trim', 'patch')
     hard = matn in ('boot', 'boot2', 'pack', 'metal')
     for i, v in enumerate(me.vertices):
