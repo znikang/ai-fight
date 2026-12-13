@@ -189,30 +189,50 @@ for jy in range(NY):
         q = [grid.get((jy, jp)), grid.get(((jy + 1) % NY, jp)), grid.get(((jy + 1) % NY, jp + 1)), grid.get((jy, jp + 1))]
         if all(q): bm.faces.new(q)
 finish(bm, 'hair_cap', 'hair', ref=HC)
-# uneven, slightly unkempt fringe
-bang = [(-0.95, 0.24, 0.058, 'hair'), (-0.66, 0.10, 0.066, 'hair2'), (-0.36, 0.20, 0.060, 'hair'), (-0.06, 0.07, 0.070, 'hair2'), (0.24, 0.22, 0.056, 'hair'), (0.52, 0.12, 0.066, 'hair2'), (0.80, 0.25, 0.058, 'hair'), (1.02, 0.16, 0.050, 'hair2')]
-for i, (yaw, pitch, w, m) in enumerate(bang):
+# Hair: layered spikes. A side-swept fringe from a parting, a crown of spikes that lift off the head and flick up,
+# a shorter layer underneath at the nape, sideburns, and one cowlick.
+def lock(name, dirs, lifts, widths, material='hair', thick=0.50, flick=None, seg=12):
+    extra = 0.016 if material == 'hair2' else 0.0
+    n = len(dirs); pts = []
+    for i, (d, l) in enumerate(zip(dirs, lifts)):
+        p = on_head(d, 1 + l + extra * min(1, i / 2))
+        if flick: p = p + Vector(flick) * (i / (n - 1)) ** 2.2
+        pts.append(p)
+    return tube(name, pts, [w * HS for w in widths], material, seg=seg, outward=lambda p: (p - HC), flat=thick, subsurf=1)
+def taper(w, n, peak=0.45):                    # width along a lock: swells to a peak, then a long sharp point
+    out = []
+    for t in range(n):
+        x = t / (n - 1); out.append(w * (math.sin(math.pi * min(1, x / (2 * peak))) if x < peak else (1 - ((x - peak) / (1 - peak)) ** 1.6)) + 0.0015)
+    return out
+PART = head_dir(0.55, 1.02)                    # parting, off to the character's left
+fringe = [(-1.08, 0.16, 0.074, 'hair', 0.0), (-0.74, 0.02, 0.080, 'hair2', 0.0), (-0.40, 0.10, 0.074, 'hair', 0.0), (-0.10, -0.12, 0.066, 'hair2', 0.0),
+          (0.20, 0.14, 0.070, 'hair', 0.0), (0.52, 0.26, 0.064, 'hair2', 0.0), (0.86, 0.30, 0.066, 'hair', 0.0)]
+for i, (yaw, pitch, w, m, _) in enumerate(fringe):
+    ds = arc(PART, head_dir(yaw, pitch), 10); n = len(ds)
+    lock(f'hair_bang_{i}', ds, [0.055 + 0.075 * math.sin(math.pi * t / (n - 1)) + 0.045 * (t / (n - 1)) ** 2 for t in range(n)], taper(w, n, 0.5), m,
+         flick=(-0.012, -0.010, -0.004))
+# crown spikes: long, lifting away and flicking upward
+NS = 11
+for i in range(NS):
+    yaw = 1.15 + (2 * math.pi - 2.30) * i / (NS - 1); m = 'hair2' if i % 2 else 'hair'
+    pitch = 0.22 - 0.16 * math.cos(i * 1.9); out = head_dir(yaw, 0.0)
     ds = arc(CROWN, head_dir(yaw, pitch), 9); n = len(ds)
-    strand(f'hair_bang_{i}', ds, [0.05 + 0.04 * math.sin(math.pi * t / (n - 1)) + 0.025 * t / (n - 1) for t in range(n)],
-           [w * (0.55 + 0.45 * math.sin(math.pi * min(1, t / (n - 1) * 1.25))) * (1 - (t / (n - 1)) ** 3) + 0.002 for t in range(n)], m)
+    lock(f'hair_spike_{i}', ds, [0.06 + 0.10 * (t / (n - 1)) + 0.26 * (t / (n - 1)) ** 3 for t in range(n)], taper(0.092, n, 0.42), m,
+         flick=(out.x * 0.035, out.y * 0.035, 0.050 + 0.020 * math.sin(i * 2.7)))
+# under layer at the sides and nape: shorter, pointing down and slightly out
+NU = 10
+for i in range(NU):
+    yaw = 1.30 + (2 * math.pi - 2.60) * i / (NU - 1); m = 'hair' if i % 2 else 'hair2'; out = head_dir(yaw, 0.0)
+    ds = arc(CROWN, head_dir(yaw, 0.1), 5) + [head_dir(yaw, -0.18), head_dir(yaw + 0.04, -0.42), head_dir(yaw + 0.06, -0.60 - 0.08 * math.sin(i * 1.3))]
+    lock(f'hair_under_{i}', ds, [0.04, 0.05, 0.055, 0.06, 0.065, 0.075, 0.10, 0.17], taper(0.096, 8, 0.6), m, thick=0.40, flick=(out.x * 0.02, out.y * 0.02, -0.01))
+# sideburns that point forward along the cheek
 for sx in (-1, 1):
-    ds = arc(CROWN, head_dir(sx * 1.22, -0.05), 7) + [head_dir(sx * 1.24, -0.30), head_dir(sx * 1.22, -0.50), head_dir(sx * 1.20, -0.66)]
-    strand(f'hair_side_{sx}', ds, [0.05, 0.07, 0.08, 0.085, 0.085, 0.085, 0.085, 0.10, 0.17, 0.30], [0.03, 0.05, 0.060, 0.062, 0.060, 0.056, 0.050, 0.040, 0.026, 0.004], 'hair2')
-N = 13
-for i in range(N):
-    yaw = 1.50 + (2 * math.pi - 3.0) * i / (N - 1); m = 'hair' if i % 2 else 'hair2'
-    end = -0.52 - 0.12 * math.sin(i * 1.7)
-    ds = arc(CROWN, head_dir(yaw, 0.0), 6) + [head_dir(yaw + 0.03, -0.20), head_dir(yaw + 0.06, -0.38), head_dir(yaw + 0.09, end)]
-    strand(f'hair_back_{i}', ds, [0.05, 0.07, 0.082, 0.09, 0.094, 0.094, 0.098, 0.15, 0.24 + 0.07 * math.sin(i * 2.3)], [0.03, 0.055, 0.075, 0.085, 0.088, 0.084, 0.072, 0.050, 0.004], m, thick=0.40)
-for sx in (-1, 1):
-    for k, (p0, p1, out) in enumerate(((0.10, -0.08, 0.30),)):
-        ds = arc(CROWN, head_dir(sx * 1.45, 0.35), 5) + [head_dir(sx * 1.50, p0), head_dir(sx * 1.52, p1)]
-        strand(f'hair_flick_{sx}_{k}', ds, [0.05, 0.08, 0.10, 0.11, 0.12, 0.17, out], [0.03, 0.05, 0.058, 0.060, 0.054, 0.036, 0.004], 'hair' if k else 'hair2', thick=0.45)
-ds = arc(CROWN, head_dir(0.06, -0.02), 10); n = len(ds)
-strand('hair_bang_mid', ds, [0.06 + 0.05 * math.sin(math.pi * t / (n - 1)) + 0.03 * t / (n - 1) for t in range(n)], [0.050 * (0.5 + 0.5 * math.sin(math.pi * min(1, t / (n - 1) * 1.3))) * (1 - (t / (n - 1)) ** 3) + 0.002 for t in range(n)], 'hair')
-top = on_head(CROWN, 1.08)
-for k, (dx, dy) in enumerate(((0.05, -0.03), (-0.035, -0.02))):
-    tube(f'hair_tuft_{k}', subsurf=1, pts=[top, top + Vector((dx * 0.2, dy * 0.6, 0.035)), top + Vector((dx * 0.7, dy, 0.058)), top + Vector((dx * 1.5, dy, 0.052))], radii=[0.011, 0.010, 0.007, 0.001], material='hair2', seg=8, flat=0.6)
+    ds = arc(CROWN, head_dir(sx * 1.28, 0.05), 6) + [head_dir(sx * 1.24, -0.22), head_dir(sx * 1.14, -0.46), head_dir(sx * 1.00, -0.62)]
+    lock(f'hair_side_{sx}', ds, [0.05, 0.065, 0.075, 0.08, 0.08, 0.08, 0.085, 0.10, 0.13], taper(0.062, 9, 0.6), 'hair2', flick=(0, -0.012, -0.006))
+# one cowlick
+top = on_head(CROWN, 1.10)
+tube('hair_tuft', subsurf=1, pts=[top, top + Vector((0.004, 0.012, 0.040)), top + Vector((0.016, 0.004, 0.074)), top + Vector((0.040, -0.030, 0.088)), top + Vector((0.066, -0.060, 0.070))],
+     radii=[0.013, 0.012, 0.010, 0.006, 0.001], material='hair2', seg=8, flat=0.6)
 
 # ---------------------------------------------------------------- body
 SY = J['spine_02'].y; PZ = J['pelvis'].z; NK = J['neck_01'].z; SH = J['upperarm_l']
