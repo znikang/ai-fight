@@ -87,8 +87,9 @@ def prof(h):
     if h >= 0:
         c = math.sqrt(max(0.0, 1 - h * h)); return c, c, c * 1.06
     u = -h; base = max(0.0, 1 - u * u)
-    side = base ** 0.30 * (1 - 0.36 * ss(0.55, 1.0, u)) * (1 + 0.065 * math.sin(math.pi * min(1, u / 0.7)))
-    front = base ** 0.26 * (1 - 0.16 * ss(0.15, 0.95, u))
+    # cheeks stay round, then one smooth curve down to a small soft chin; the face recedes towards the chin instead of jutting forward
+    side = base ** 0.42 * (1 - 0.20 * ss(0.60, 1.0, u)) * (1 + 0.06 * math.sin(math.pi * min(1, u / 0.7)))
+    front = base ** 0.36 * (1 - 0.30 * ss(0.30, 1.0, u))
     back = base ** 0.5 * (1.06 - 0.36 * ss(0.20, 1.0, u))
     return side, front, back
 def head_pt(h, a):                            # a: 0 = front, +pi/2 = character's left
@@ -136,7 +137,7 @@ def decal(name, yaw, pitch, w, h, material, lift, n=28, rings=6, tilt=0.0, shape
 
 FS = HR.x / 0.168                               # face features were sized for a smaller head
 # eyes: smaller, with a flat heavy upper lid and a tall iris, set a little apart
-EY, EP = 0.45, -0.15                          # eyes set wide and low on a broad face
+EY, EP = 0.42, -0.25                          # eyes set wide and low on a broad face
 PAL['skin2'] = (0.84, 0.68, 0.56); PAL['teeth'] = (0.97, 0.95, 0.90); PAL['iris3'] = (0.66, 0.78, 0.66)
 for sx in (-1, 1):
     decal(f'eye_white_{sx}', sx * EY, EP, 0.0345, 0.0365, 'white', 0.014, shape=lambda ca, sa: (ca, sa * 0.94 if sa > 0 else sa))
@@ -151,16 +152,16 @@ for sx in (-1, 1):
     tube(f'lash_{sx}', lash, [(0.0016 + 0.0052 * math.sin(math.pi * i / 14) ** 0.6) * FS for i in range(15)], 'dark', seg=8, outward=lambda p: (p - HC), flat=0.5)
     low = [on_head(head_dir(sx * (EY + a * 0.15), EP - 0.225 + 0.035 * a * a), 1.030) for a in [x / 3 - 1 for x in range(7)]]
     tube(f'lash_low_{sx}', low, [0.0005, 0.0011, 0.0014, 0.0014, 0.0014, 0.0011, 0.0005], 'dark', seg=6, outward=lambda p: (p - HC), flat=0.5)
-    brow = [on_head(head_dir(sx * (EY - 0.17 + a * 0.34), EP + 0.42 + 0.035 * math.sin(math.pi * a) + 0.02 * a), 1.022) for a in [x / 5 for x in range(6)]]
+    brow = [on_head(head_dir(sx * (EY - 0.17 + a * 0.34), EP + 0.36 + 0.035 * math.sin(math.pi * a) + 0.02 * a), 1.022) for a in [x / 5 for x in range(6)]]
     tube(f'brow_{sx}', brow, [0.0016, 0.0028, 0.0030, 0.0028, 0.0022, 0.0010], 'hair', seg=8, outward=lambda p: (p - HC), flat=0.5)
     for i in range(3):
-        st = [on_head(head_dir(sx * (0.74 + 0.07 * i) + 0.02 * k, -0.46 - 0.07 * k), 1.012) for k in (0, 1)]
+        st = [on_head(head_dir(sx * (0.76 + 0.07 * i) + 0.02 * k, -0.52 - 0.06 * k), 1.012) for k in (0, 1)]
         tube(f'blush_{sx}_{i}', st, [0.0014, 0.0014], 'blush', seg=6, outward=lambda p: (p - HC), flat=0.4)
 # open, cheerful mouth: dark inside, a strip of upper teeth
 mshape = lambda ca, sa: (ca * (1.0 if sa > 0 else 0.80 + 0.2 * (1 + sa)), sa * 0.55 if sa > 0 else sa)
-decal('mouth', 0.0, -0.60, 0.0200, 0.0150, 'mouth', 0.014, shape=mshape)
-decal('mouth_teeth', 0.0, -0.575, 0.0150, 0.0048, 'teeth', 0.020, shape=lambda ca, sa: (ca, sa * 0.5 if sa > 0 else sa))
-decal('nose', 0.0, -0.40, 0.0030, 0.0022, 'blush', 0.014)
+decal('mouth', 0.0, -0.635, 0.0170, 0.0125, 'mouth', 0.014, shape=mshape)
+decal('mouth_teeth', 0.0, -0.613, 0.0128, 0.0040, 'teeth', 0.020, shape=lambda ca, sa: (ca, sa * 0.5 if sa > 0 else sa))
+decal('nose', 0.0, -0.50, 0.0030, 0.0022, 'blush', 0.014)
 
 # ---------------------------------------------------------------- hair
 def strand(name, dirs, lifts, widths, material='hair', thick=0.42, seg=12):

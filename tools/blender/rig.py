@@ -11,7 +11,7 @@ def factor(name):
     if n.startswith('spine_01'): return 0.62
     if n.startswith('spine'): return 0.64
     if n.startswith('neck'): return 0.60
-    if n == 'head': return 0.62
+    if n == 'head': return 0.76
     if n == 'head_leaf': return 1.0
     if n.startswith('clavicle'): return 0.62
     if n.startswith('upperarm'): return 0.80
