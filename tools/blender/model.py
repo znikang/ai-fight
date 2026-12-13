@@ -85,23 +85,35 @@ def ss(a, b, x): t = max(0.0, min(1.0, (x - a) / (b - a))); return t * t * (3 - 
 # Round skull, full cheeks that stay wide down to the mouth, then a quick taper to a small chin; flat face, skull reaching back.
 def prof(h):
     if h >= 0:
-        c = math.sqrt(max(0.0, 1 - h * h)); return c, c, c * 1.06
+        c = math.sqrt(max(0.0, 1 - h * h)); return c, c * (1 - 0.14 * ss(0.7, 0.0, h)), c * 1.08
     u = -h; base = max(0.0, 1 - u * u)
     # cheeks stay round, then one smooth curve down to a small soft chin; the face recedes towards the chin instead of jutting forward
-    side = base ** 0.42 * (1 - 0.20 * ss(0.60, 1.0, u)) * (1 + 0.06 * math.sin(math.pi * min(1, u / 0.7)))
-    front = base ** 0.36 * (1 - 0.30 * ss(0.30, 1.0, u))
-    back = base ** 0.5 * (1.06 - 0.36 * ss(0.20, 1.0, u))
+    # wide cheeks, then a straighter line in to a small chin; the lower face is shallow so it does not stick out like a muzzle
+    side = base ** 0.30 * (1 - 0.45 * ss(0.45, 0.85, u)) * (1 + 0.05 * math.sin(math.pi * min(1, u / 0.6)))
+    front = 0.86 * base ** 0.36 * (1 - 0.04 * ss(0.0, 0.3, u)) * (1 - 0.36 * ss(0.30, 1.0, u)) + 0.022 * math.exp(-((u - 0.88) / 0.09) ** 2)
+    back = base ** 0.5 * (1.08 - 0.46 * ss(0.20, 0.9, u))
     return side, front, back
+def face_n(h):                                # how square the front half of the cross-section is: 2 = round, higher = a flatter face plane
+    if h > 0.45: return 2.0
+    return 2.0 + 1.5 * ss(0.45, 0.05, h) * (1 - 0.6 * ss(0.55, 1.0, -h))
 def head_pt(h, a):                            # a: 0 = front, +pi/2 = character's left
-    side, front, back = prof(h); c = math.cos(a)
-    return Vector((side * HR.x * math.sin(a), -(front if c > 0 else back) * HR.y * c, h * HR.z))
+    side, front, back = prof(h); c, s_ = math.cos(a), math.sin(a)
+    if c > 0:
+        e = 2 / face_n(h)
+        return Vector((side * HR.x * math.copysign(abs(s_) ** e, s_), -front * HR.y * c ** e, h * HR.z))
+    return Vector((side * HR.x * s_, -back * HR.y * c, h * HR.z))
 def on_head(d, k=1.0):                        # surface point along direction d from the head centre, scaled by k
     d = Vector(d).normalized(); dh = math.hypot(d.x, d.y); yaw = math.atan2(d.x, -d.y)
+    def at(h):                                # point on the ring at height h whose bearing matches yaw
+        lo, hi = (0.0, math.pi) if yaw >= 0 else (-math.pi, 0.0)
+        for _ in range(26):
+            a = (lo + hi) / 2; p = head_pt(h, a)
+            if math.atan2(p.x, -p.y) < yaw: lo = a
+            else: hi = a
+        return head_pt(h, (lo + hi) / 2)
     lo, hi = -0.9995, 0.9995
-    for _ in range(40):
-        h = (lo + hi) / 2; side, front, back = prof(h); dep = (front if math.cos(yaw) > 0 else back) * HR.y
-        a = math.atan2(math.sin(yaw) * dep, math.cos(yaw) * side * HR.x) if side > 1e-9 else yaw
-        p = head_pt(h, a)
+    for _ in range(30):
+        h = (lo + hi) / 2; p = at(h)
         if p.z * dh > d.z * math.hypot(p.x, p.y): hi = h
         else: lo = h
     return HC + p * k
@@ -159,8 +171,8 @@ for sx in (-1, 1):
         tube(f'blush_{sx}_{i}', st, [0.0014, 0.0014], 'blush', seg=6, outward=lambda p: (p - HC), flat=0.4)
 # open, cheerful mouth: dark inside, a strip of upper teeth
 mshape = lambda ca, sa: (ca * (1.0 if sa > 0 else 0.80 + 0.2 * (1 + sa)), sa * 0.55 if sa > 0 else sa)
-decal('mouth', 0.0, -0.635, 0.0170, 0.0125, 'mouth', 0.014, shape=mshape)
-decal('mouth_teeth', 0.0, -0.613, 0.0128, 0.0040, 'teeth', 0.020, shape=lambda ca, sa: (ca, sa * 0.5 if sa > 0 else sa))
+decal('mouth', 0.0, -0.66, 0.0265, 0.0165, 'mouth', 0.014, shape=mshape)
+decal('mouth_teeth', 0.0, -0.632, 0.0205, 0.0052, 'teeth', 0.020, shape=lambda ca, sa: (ca, sa * 0.5 if sa > 0 else sa))
 decal('nose', 0.0, -0.50, 0.0030, 0.0022, 'blush', 0.014)
 
 # ---------------------------------------------------------------- hair

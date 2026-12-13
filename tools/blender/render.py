@@ -16,5 +16,8 @@ if 'prof' in views: shot('prof', (2.2, -0.0, 1.10), (0, 0.0, 1.07), 700, 700)
 if 'q' in views: shot('q', (1.25, -1.35, 1.12), (0, 0, 1.06), 700, 700)
 if 'arm' in views: shot('arm', (0.75, -1.9, 1.05), (0.22, 0.05, 0.84), 800, 500)
 if 'neck' in views: shot('neck', (0.0, -2.6, 0.95), (0, 0, 0.98), 700, 700)
+if 'turn' in views:
+    for i, deg in enumerate((0, 22, 45, 67, 90)):
+        a = math.radians(deg); shot(f'turn{i}', (2.4 * math.sin(a), -2.4 * math.cos(a), 1.10), (0, 0, 1.06), 500, 500)
 if 'side' in views: shot('side', (4.6, -0.6, 0.95), (0, 0.03, 0.68))
 if 'back' in views: shot('back', (-1.7, 4.3, 1.05), (0, 0.03, 0.68))
