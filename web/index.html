@@ -747,6 +747,7 @@ const RED = new THREE.Color(0x8a1010);
 const TINT = [0, 0.4, 0.7, 0.95];
 const tmpV = new THREE.Vector3(), tmpBox = new THREE.Box3();
 
+const HQ1 = new THREE.Quaternion(), HQ2 = new THREE.Quaternion(), HQ3 = new THREE.Quaternion(), HV1 = new THREE.Vector3(), HV2 = new THREE.Vector3();
 class Fighter {
   // isPlayer：這台裝置上自己操作的角色；kind：外觀；isAI：由電腦控制；idx：0 房主、1 另一方
   constructor(isPlayer, kind, isAI = !isPlayer, idx = isPlayer ? 0 : 1) {
@@ -788,6 +789,10 @@ class Fighter {
     model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
     const cdef = S.chars[kind] || {};
     this.limbScale = null; this.ownHead = !!cdef.ownHead;
+    // 大頭角色會自己把頭抬正：記下頭骨在站直時「朝上」的方向，之後每一格把它往世界的上方帶回去
+    this.headUp = null;
+    if (this.ownHead && this.bones.head) { model.updateMatrixWorld(true);
+      this.headUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.bones.head.getWorldQuaternion(new THREE.Quaternion()).invert()); }
     if (cdef.gear) for (const g of [this.weapon, this.shield]) g.scale.multiplyScalar(cdef.gear);
     if (S.toon) {
       for (const k of PART_KEYS) for (const o of this.partObjs[k]) if (o) { const flat = FLAT_MATS.test(o.material.name); o.material = toonOf(o.material); if (!flat) addOutline(o); }
@@ -1133,6 +1138,12 @@ class Fighter {
     }
     this.mixer.update(dt);
     if (this.pelvisScale !== 1 && this.pelvis) this.pelvis.position.multiplyScalar(this.pelvisScale);
+    if (this.headUp && !this.dead && this.state !== 'down' && this.state !== 'dying') {
+      const hb = this.bones.head; hb.parent.updateWorldMatrix(true, false);
+      const pq = hb.parent.getWorldQuaternion(HQ1), wq = HQ2.copy(pq).multiply(hb.quaternion);
+      const cur = HV1.copy(this.headUp).applyQuaternion(wq), want = HV2.set(0, 1, 0).lerp(cur, 0.25).normalize();     // 抬回去四分之三
+      hb.quaternion.copy(pq.invert()).multiply(HQ3.setFromUnitVectors(cur, want).multiply(wq));
+    }
     if (this.limbScale) for (const [b, v] of this.limbScale) b.scale.setScalar(v);
     else if (this.S.headScale && this.bones.head && !this.ownHead) this.bones.head.scale.setScalar(this.S.headScale);
     // 殘廢但沒斷的手臂：固定在下垂的待機姿勢
