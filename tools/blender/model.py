@@ -89,10 +89,11 @@ def prof(h):
     u = -h; base = max(0.0, 1 - u * u)
     # cheeks stay round, then one smooth curve down to a small soft chin; the face recedes towards the chin instead of jutting forward
     # wide cheeks, then a straighter line in to a small chin; the lower face is shallow so it does not stick out like a muzzle
-    side = base ** 0.30 * (1 - 0.45 * ss(0.45, 0.85, u)) * (1 + 0.05 * math.sin(math.pi * min(1, u / 0.6)))
+    side = base ** 0.30 * (1 - 0.30 * ss(0.60, 0.95, u)) * (1 + 0.04 * math.sin(math.pi * min(1, u / 0.6)))
     front = 0.86 * base ** 0.36 * (1 - 0.04 * ss(0.0, 0.3, u)) * (1 - 0.36 * ss(0.30, 1.0, u)) + 0.022 * math.exp(-((u - 0.88) / 0.09) ** 2)
     back = base ** 0.5 * (1.08 - 0.46 * ss(0.20, 0.9, u))
     return side, front, back
+LOW = 0.90
 def face_n(h):                                # how square the front half of the cross-section is: 2 = round, higher = a flatter face plane
     if h > 0.45: return 2.0
     return 2.0 + 1.5 * ss(0.45, 0.05, h) * (1 - 0.6 * ss(0.55, 1.0, -h))
@@ -100,8 +101,8 @@ def head_pt(h, a):                            # a: 0 = front, +pi/2 = character'
     side, front, back = prof(h); c, s_ = math.cos(a), math.sin(a)
     if c > 0:
         e = 2 / face_n(h)
-        return Vector((side * HR.x * math.copysign(abs(s_) ** e, s_), -front * HR.y * c ** e, h * HR.z))
-    return Vector((side * HR.x * s_, -back * HR.y * c, h * HR.z))
+        return Vector((side * HR.x * math.copysign(abs(s_) ** e, s_), -front * HR.y * c ** e, h * HR.z * (LOW if h < 0 else 1)))
+    return Vector((side * HR.x * s_, -back * HR.y * c, h * HR.z * (LOW if h < 0 else 1)))
 def on_head(d, k=1.0):                        # surface point along direction d from the head centre, scaled by k
     d = Vector(d).normalized(); dh = math.hypot(d.x, d.y); yaw = math.atan2(d.x, -d.y)
     def at(h):                                # point on the ring at height h whose bearing matches yaw
@@ -123,11 +124,11 @@ hs = [math.sin(math.pi * (i / 40 - 0.5)) for i in range(1, 40)]
 for h in hs: rows.append([bm.verts.new(HC + head_pt(h, 2 * math.pi * k / NA)) for k in range(NA)])
 for r0, r1 in zip(rows, rows[1:]):
     for k in range(NA): bm.faces.new((r0[k], r0[(k + 1) % NA], r1[(k + 1) % NA], r1[k]))
-bot = bm.verts.new(HC + Vector((0, -0.012, -HR.z * 0.985))); topv = bm.verts.new(HC + Vector((0, 0, HR.z)))
+bot = bm.verts.new(HC + Vector((0, -0.012, -HR.z * 0.985 * LOW))); topv = bm.verts.new(HC + Vector((0, 0, HR.z)))
 for k in range(NA): bm.faces.new((bot, rows[0][(k + 1) % NA], rows[0][k])); bm.faces.new((topv, rows[-1][k], rows[-1][(k + 1) % NA]))
 head = finish(bm, 'head', 'skin', subsurf=1)
 for sx in (-1, 1): ball(f'ear_{sx}', on_head(head_dir(sx * 1.50, -0.16), 0.985), (0.018, 0.026, 0.038), 'skin', seg=16, rings=10)
-tube('neck', [(0, J['neck_01'].y - 0.004, J['neck_01'].z - 0.03), (0, J['neck_01'].y - 0.006, J['neck_01'].z + 0.03), (0, J['head'].y + 0.004, J['head'].z + 0.02)], [0.042, 0.037, 0.039], 'skin', seg=16, up=Vector((0, -1, 0)), subsurf=1)
+tube('neck', [(0, J['neck_01'].y - 0.004, J['neck_01'].z - 0.03), (0, J['neck_01'].y - 0.006, J['neck_01'].z + 0.03), (0, J['head'].y + 0.004, J['head'].z + 0.04)], [0.044, 0.040, 0.042], 'skin', seg=16, up=Vector((0, -1, 0)), subsurf=1)
 
 def decal(name, yaw, pitch, w, h, material, lift, n=28, rings=6, tilt=0.0, shape=None):
     w *= FS; h *= FS
@@ -171,9 +172,9 @@ for sx in (-1, 1):
         tube(f'blush_{sx}_{i}', st, [0.0014, 0.0014], 'blush', seg=6, outward=lambda p: (p - HC), flat=0.4)
 # open, cheerful mouth: dark inside, a strip of upper teeth
 mshape = lambda ca, sa: (ca * (1.0 if sa > 0 else 0.80 + 0.2 * (1 + sa)), sa * 0.55 if sa > 0 else sa)
-decal('mouth', 0.0, -0.66, 0.0265, 0.0165, 'mouth', 0.014, shape=mshape)
-decal('mouth_teeth', 0.0, -0.632, 0.0205, 0.0052, 'teeth', 0.020, shape=lambda ca, sa: (ca, sa * 0.5 if sa > 0 else sa))
-decal('nose', 0.0, -0.50, 0.0030, 0.0022, 'blush', 0.014)
+decal('mouth', 0.0, -0.74, 0.0250, 0.0150, 'mouth', 0.014, shape=mshape)
+decal('mouth_teeth', 0.0, -0.713, 0.0192, 0.0048, 'teeth', 0.020, shape=lambda ca, sa: (ca, sa * 0.5 if sa > 0 else sa))
+decal('nose', 0.0, -0.60, 0.0030, 0.0022, 'blush', 0.014)
 
 # ---------------------------------------------------------------- hair
 def strand(name, dirs, lifts, widths, material='hair', thick=0.42, seg=12):
