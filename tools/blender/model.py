@@ -211,24 +211,31 @@ for i, (yaw, pitch, w, m, _) in enumerate(fringe):
     ds = arc(PART, head_dir(yaw, pitch), 10); n = len(ds)
     lock(f'hair_bang_{i}', ds, [0.055 + 0.075 * math.sin(math.pi * t / (n - 1)) + 0.045 * (t / (n - 1)) ** 2 for t in range(n)], taper(w, n, 0.5), m,
          flick=(-0.012, -0.010, -0.004))
-# crown spikes: long, lifting away and flicking upward
-NS = 11
-for i in range(NS):
-    yaw = 1.15 + (2 * math.pi - 2.30) * i / (NS - 1); m = 'hair2' if i % 2 else 'hair'
-    pitch = 0.22 - 0.16 * math.cos(i * 1.9); out = head_dir(yaw, 0.0)
-    ds = arc(CROWN, head_dir(yaw, pitch), 9); n = len(ds)
-    lock(f'hair_spike_{i}', ds, [0.06 + 0.10 * (t / (n - 1)) + 0.26 * (t / (n - 1)) ** 3 for t in range(n)], taper(0.092, n, 0.42), m,
-         flick=(out.x * 0.035, out.y * 0.035, 0.050 + 0.020 * math.sin(i * 2.7)))
-# under layer at the sides and nape: shorter, pointing down and slightly out
-NU = 10
-for i in range(NU):
-    yaw = 1.30 + (2 * math.pi - 2.60) * i / (NU - 1); m = 'hair' if i % 2 else 'hair2'; out = head_dir(yaw, 0.0)
-    ds = arc(CROWN, head_dir(yaw, 0.1), 5) + [head_dir(yaw, -0.18), head_dir(yaw + 0.04, -0.42), head_dir(yaw + 0.06, -0.60 - 0.08 * math.sin(i * 1.3))]
-    lock(f'hair_under_{i}', ds, [0.04, 0.05, 0.055, 0.06, 0.065, 0.075, 0.10, 0.17], taper(0.096, 8, 0.6), m, thick=0.40, flick=(out.x * 0.02, out.y * 0.02, -0.01))
-# sideburns that point forward along the cheek
+# sides and back are swept UP: two rows of locks rooted low on the head, running up it and flicking out and up at the tips
+def upswept(tag, n, root, tip, w, lift_tip, up, y0=1.12):
+    for i in range(n):
+        yaw = y0 + (2 * math.pi - 2 * y0) * i / (n - 1); m = 'hair2' if i % 2 else 'hair'
+        back = 1 if yaw < math.pi else -1                                  # every lock is combed up AND towards the back of the head
+        lean = back * 0.34 * min(1.0, abs(yaw - math.pi) / 1.2) + 0.08 * math.sin(i * 2.1)
+        fr = ss(1.25, 2.0, abs(yaw - math.pi))                              # locks nearest the face are smaller and start higher
+        r0 = root + 0.07 * math.sin(i * 1.9) + 0.22 * fr; t1 = tip + 0.10 * math.cos(i * 1.7)
+        ds = [head_dir(yaw + lean * (k / 7) ** 1.5, r0 + (t1 - r0) * k / 7) for k in range(8)]
+        out = head_dir(yaw + lean, 0.0)
+        ws = [w * (1 - 0.35 * fr) * (0.55 + 0.45 * math.sin(math.pi * min(1, k / 7 / 0.5) / 2)) * (1 - max(0, (k / 7 - 0.3) / 0.7) ** 1.5) + 0.0015 for k in range(8)]
+        lock(f'hair_{tag}_{i}', ds, [0.040 + 0.035 * (1 - 0.5 * fr) * (k / 7) + lift_tip * (1 - 0.4 * fr) * (k / 7) ** 2.2 for k in range(8)], ws, m, thick=0.44,
+             flick=(out.x * 0.028, out.y * 0.028, up + 0.015 * math.sin(i * 3.1)))
+upswept('low', 14, -0.46, 0.24, 0.090, 0.13, 0.040)
+upswept('mid', 12, -0.08, 0.68, 0.088, 0.18, 0.055, y0=1.20)
+# crown: a few spikes combed straight back and up
+for i in range(5):
+    yaw = math.pi + (i - 2) * 0.42; out = head_dir(yaw, 0.0)
+    ds = arc(PART, head_dir(yaw, 0.80 + 0.08 * math.sin(i * 2.0)), 8); n = len(ds)
+    lock(f'hair_spike_{i}', ds, [0.06 + 0.06 * (t / (n - 1)) + 0.20 * (t / (n - 1)) ** 3 for t in range(n)], taper(0.086, n, 0.4), 'hair' if i % 2 else 'hair2',
+         flick=(out.x * 0.035, out.y * 0.035, 0.045))
+# short sideburns
 for sx in (-1, 1):
-    ds = arc(CROWN, head_dir(sx * 1.28, 0.05), 6) + [head_dir(sx * 1.24, -0.22), head_dir(sx * 1.14, -0.46), head_dir(sx * 1.00, -0.62)]
-    lock(f'hair_side_{sx}', ds, [0.05, 0.065, 0.075, 0.08, 0.08, 0.08, 0.085, 0.10, 0.13], taper(0.062, 9, 0.6), 'hair2', flick=(0, -0.012, -0.006))
+    ds = [head_dir(sx * 1.30, 0.30), head_dir(sx * 1.27, 0.10), head_dir(sx * 1.22, -0.10), head_dir(sx * 1.14, -0.30), head_dir(sx * 1.04, -0.44)]
+    lock(f'hair_side_{sx}', ds, [0.05, 0.065, 0.07, 0.075, 0.09], taper(0.050, 5, 0.5), 'hair2', flick=(0, -0.008, -0.004))
 # one cowlick
 top = on_head(CROWN, 1.10)
 tube('hair_tuft', subsurf=1, pts=[top, top + Vector((0.004, 0.012, 0.040)), top + Vector((0.016, 0.004, 0.074)), top + Vector((0.040, -0.030, 0.088)), top + Vector((0.066, -0.060, 0.070))],
