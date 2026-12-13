@@ -21,7 +21,9 @@ def rule(name, P):
     w = np.zeros((len(P), len(names)), np.float32); m = re.search(r'_(l|r)$', name); s = m.group(1) if m else None
     one = lambda b: w.__setitem__((slice(None), JI[b]), 1) or w
     if name.startswith(('head', 'ear', 'eye', 'blush', 'lash', 'brow', 'mouth', 'nose', 'hair')): return one('head')
-    if name.startswith('neck'): return one('neck_01')
+    if name.startswith('neck'):
+        pts = [np.array([0, 0, JP['spine_03'][2]]), np.array([0, 0, JP['neck_01'][2]]), np.array([0, 0, JP['head'][2]]), np.array([0, 0, 2.0])]
+        return chain(P * np.array([0, 0, 1]), pts, ['spine_03', 'neck_01', 'head'], 0.015)
     if name.startswith(('scarf', 'pack')): return one('spine_03')
     if name.startswith(('coat', 'toggle')):
         pts = [np.array([0, 0, JP[b][2]]) for b in ('pelvis', 'spine_01', 'spine_02', 'spine_03')] + [np.array([0, 0, 0.9])]

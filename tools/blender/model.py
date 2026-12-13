@@ -79,7 +79,7 @@ def lathe(name, profile, material, center=(0, 0), seg=40, sy=1.0, subsurf=0, cap
     return finish(bm, name, material, subsurf, ref=lambda c: Vector((center[0], center[1], c.z)))
 
 # ---------------------------------------------------------------- head
-HR = Vector((0.190, 0.178, 0.180)); HC = Vector((0, J['head'].y - 0.012, J['head'].z + 0.158)); HS = HR.x / 0.212
+HR = Vector((0.190, 0.178, 0.180)); HC = Vector((0, J['head'].y - 0.012, J['head'].z + 0.172)); HS = HR.x / 0.212
 def ss(a, b, x): t = max(0.0, min(1.0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
 # Head profile, by height h (-1 chin .. +1 crown): half-width, and depth to the front and to the back.
 # Round skull, full cheeks that stay wide down to the mouth, then a quick taper to a small chin; flat face, skull reaching back.
@@ -87,7 +87,7 @@ def prof(h):
     if h >= 0:
         c = math.sqrt(max(0.0, 1 - h * h)); return c, c, c * 1.06
     u = -h; base = max(0.0, 1 - u * u)
-    side = base ** 0.30 * (1 - 0.46 * ss(0.50, 1.0, u)) * (1 + 0.065 * math.sin(math.pi * min(1, u / 0.7)))
+    side = base ** 0.30 * (1 - 0.36 * ss(0.55, 1.0, u)) * (1 + 0.065 * math.sin(math.pi * min(1, u / 0.7)))
     front = base ** 0.26 * (1 - 0.16 * ss(0.15, 0.95, u))
     back = base ** 0.5 * (1.06 - 0.36 * ss(0.20, 1.0, u))
     return side, front, back
@@ -114,7 +114,7 @@ bot = bm.verts.new(HC + Vector((0, -0.012, -HR.z * 0.985))); topv = bm.verts.new
 for k in range(NA): bm.faces.new((bot, rows[0][(k + 1) % NA], rows[0][k])); bm.faces.new((topv, rows[-1][k], rows[-1][(k + 1) % NA]))
 head = finish(bm, 'head', 'skin', subsurf=1)
 for sx in (-1, 1): ball(f'ear_{sx}', on_head(head_dir(sx * 1.50, -0.16), 0.985), (0.018, 0.026, 0.038), 'skin', seg=16, rings=10)
-ball('neck', (0, J['neck_01'].y - 0.004, J['neck_01'].z + 0.028), (0.038, 0.038, 0.062), 'skin', seg=16, rings=10)
+tube('neck', [(0, J['neck_01'].y - 0.004, J['neck_01'].z - 0.03), (0, J['neck_01'].y - 0.006, J['neck_01'].z + 0.03), (0, J['head'].y + 0.004, J['head'].z + 0.02)], [0.042, 0.037, 0.039], 'skin', seg=16, up=Vector((0, -1, 0)), subsurf=1)
 
 def decal(name, yaw, pitch, w, h, material, lift, n=28, rings=6, tilt=0.0, shape=None):
     w *= FS; h *= FS
@@ -236,8 +236,8 @@ rbox('coat_patch', (-0.062, fy(HEM + 0.055, 0.136) + 0.012, HEM + 0.058), (0.026
 rbox('coat_pouch', (0.098, SY - 0.060, PZ + 0.052), (0.030, 0.020, 0.034), 'pack', power=0.45, rot=Matrix.Rotation(0.9, 3, 'Z'))
 rbox('coat_pouch_flap', (0.103, SY - 0.066, PZ + 0.072), (0.032, 0.022, 0.014), 'boot', power=0.45, rot=Matrix.Rotation(0.9, 3, 'Z'))
 # scarf, worn loose
-SZ = NK + 0.020
-lathe('scarf', [(0.058, SZ - 0.034), (0.086, SZ - 0.026), (0.096, SZ - 0.004), (0.090, SZ + 0.018), (0.064, SZ + 0.028), (0.048, SZ + 0.016)], 'scarf', center=(0, SY + 0.004), sy=0.92, seg=36, subsurf=1)
+SZ = NK + 0.000
+lathe('scarf', [(0.060, SZ - 0.034), (0.086, SZ - 0.028), (0.094, SZ - 0.010), (0.088, SZ + 0.008), (0.066, SZ + 0.016), (0.050, SZ + 0.006)], 'scarf', center=(0, SY + 0.004), sy=0.92, seg=36, subsurf=1)
 ball('scarf_knot', (0.066, SY - 0.060, SZ - 0.014), (0.026, 0.023, 0.025), 'scarf', seg=16, rings=10)
 tube('scarf_tail_a', [(0.068, SY - 0.068, SZ - 0.025), (0.082, SY - 0.092, SZ - 0.085), (0.088, SY - 0.104, SZ - 0.165)], [0.017, 0.024, 0.027], 'scarf', seg=10, flat=0.28, up=Vector((0, -1, 0.2)))
 tube('scarf_tail_b', [(0.072, SY - 0.056, SZ - 0.025), (0.106, SY - 0.068, SZ - 0.070), (0.124, SY - 0.072, SZ - 0.120)], [0.015, 0.021, 0.023], 'scarf', seg=10, flat=0.28, up=Vector((0.3, -1, 0)))
