@@ -1,0 +1,16 @@
+import bpy, math, sys
+from mathutils import Vector
+bpy.ops.wm.open_mainfile(filepath='./character.blend')
+sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = int(sys.argv[-1]) if sys.argv[-1].isdigit() else 24; sc.cycles.use_denoising = True
+sc.render.film_transparent = False; sc.view_settings.view_transform = 'Standard'
+w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.93, 0.84, 0.70, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.9
+sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sc.collection.objects.link(sun); sun.data.energy = 2.6; sun.data.angle = 0.3; sun.rotation_euler = (math.radians(55), 0, math.radians(-35))
+cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.lens = 85
+def shot(name, pos, look, rx=600, ry=800):
+    cam.location = pos; d = Vector(look) - Vector(pos); cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
+    sc.render.resolution_x = rx; sc.render.resolution_y = ry; sc.render.filepath = f'./r_{name}.png'; bpy.ops.render.render(write_still=True)
+views = sys.argv[sys.argv.index('--') + 1].split(',')
+if 'front' in views: shot('front', (0.9, -4.3, 0.95), (0, 0, 0.62))
+if 'face' in views: shot('face', (0.35, -2.0, 1.02), (0, 0, 0.98), 700, 700)
+if 'side' in views: shot('side', (4.3, -0.6, 0.9), (0, 0.03, 0.62))
+if 'back' in views: shot('back', (-1.6, 4.0, 1.0), (0, 0.03, 0.62))
