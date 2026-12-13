@@ -27,8 +27,11 @@ def rule(name, P):
         pts = [np.array([0, 0, JP[b][2]]) for b in ('pelvis', 'spine_01', 'spine_02', 'spine_03')] + [np.array([0, 0, 0.9])]
         return chain(P * np.array([0, 0, 1]), pts, ['pelvis', 'spine_01', 'spine_02', 'spine_03'], 0.035)
     if name.startswith('sleeve'): return chain(P, [JP[f'upperarm_{s}'], JP[f'lowerarm_{s}'], JP[f'hand_{s}'], JP[f'middle_01_{s}']], [f'upperarm_{s}', f'lowerarm_{s}', f'hand_{s}'], 0.03)
+    if name.startswith('finger_'):
+        f = name.split('_')[1]; b = [f'{f}_0{k}_{s}' for k in (1, 2, 3)]
+        return chain(P, [JP[b[0]], JP[b[1]], JP[b[2]], JP[f'{f}_04_leaf_{s}']], b, 0.006)
     if name.startswith(('cuff', 'hand', 'thumb')): return one(f'hand_{s}')
-    if name.startswith(('leg', 'boot')):
+    if name.startswith(('leg', 'boot', 'shorts')):
         pts = [JP[f'thigh_{s}'], JP[f'calf_{s}'], JP[f'foot_{s}'], JP[f'foot_{s}'] - np.array([0, 0, 0.2])]
         return chain(P * np.array([0, 0, 1]), [p * np.array([0, 0, 1]) for p in pts], [f'thigh_{s}', f'calf_{s}', f'foot_{s}'], 0.03)
     if name.startswith(('foot', 'toe', 'sole')): return one(f'foot_{s}')
@@ -45,6 +48,8 @@ for ob in bpy.data.collections['Character'].objects:
     N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
     Wt = rule(re.sub(r'_-?\d+(\.\d+)?$', lambda m: '_l' if not m.group(0).startswith('_-') else '_r', ob.name) if ob.name.startswith(('ear', 'eye', 'blush', 'lash', 'brow')) else ob.name, P)
     mat = ob.data.materials[0].name; G = groups.setdefault(mat, dict(P=[], N=[], W=[], I=[], n=0))
+    col = me.color_attributes.get('Col'); C = np.array([col.data[i].color[:3] for i in range(len(me.vertices))], np.float32) if col else np.ones((len(P), 3), np.float32)
+    G.setdefault('C', []).append(C)
     G['P'].append(P); G['N'].append(N); G['W'].append(Wt); G['I'].append(tri + G['n']); G['n'] += len(P)
     ob.evaluated_get(dg).to_mesh_clear()
 
@@ -62,7 +67,7 @@ for mat, G in groups.items():
     P = np.concatenate(G['P']); N = np.concatenate(G['N']); Wt = np.concatenate(G['W']); I = np.concatenate(G['I']).reshape(-1)
     order = np.argsort(-Wt, 1)[:, :4]; w4 = np.take_along_axis(Wt, order, 1); w4 /= w4.sum(1, keepdims=True); j4 = np.where(w4 > 0, order, 0).astype(np.uint8)
     attrs = pygltflib.Attributes(POSITION=add(conv(P), 5126, 'VEC3', 34962, True), NORMAL=add(conv(N), 5126, 'VEC3', 34962),
-                                 JOINTS_0=add(j4, 5121, 'VEC4', 34962), WEIGHTS_0=add(w4.astype(np.float32), 5126, 'VEC4', 34962))
+                                 COLOR_0=add(np.concatenate(G['C']), 5126, 'VEC3', 34962), JOINTS_0=add(j4, 5121, 'VEC4', 34962), WEIGHTS_0=add(w4.astype(np.float32), 5126, 'VEC4', 34962))
     prims.append(pygltflib.Primitive(attributes=attrs, indices=add(I.astype(np.uint32).reshape(-1, 1), 5125, 'SCALAR', 34963), material=len(mats)))
     mats.append(pygltflib.Material(name=mat, pbrMetallicRoughness=pygltflib.PbrMetallicRoughness(baseColorFactor=list(PAL[mat]), metallicFactor=0, roughnessFactor=0.9)))
 ibm = np.stack([np.linalg.inv(W[n]).T for n in names]).astype(np.float32).reshape(-1, 16)

@@ -5,10 +5,10 @@ J = {k: Vector(v) for k, v in json.load(open('./joints.json')).items()}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 COL = bpy.data.collections.new('Character'); bpy.context.scene.collection.children.link(COL)
 
-PAL = dict(skin=(0.96, 0.80, 0.68), blush=(0.95, 0.56, 0.52), hair=(0.20, 0.29, 0.36), hair2=(0.27, 0.38, 0.45),
-           white=(0.98, 0.97, 0.94), iris=(0.86, 0.55, 0.16), iris2=(0.55, 0.28, 0.08), dark=(0.13, 0.09, 0.09), mouth=(0.62, 0.22, 0.20),
-           coat=(0.38, 0.55, 0.42), coat2=(0.29, 0.44, 0.34), trim=(0.94, 0.88, 0.74), scarf=(0.80, 0.27, 0.22), legs=(0.30, 0.25, 0.33),
-           boot=(0.48, 0.30, 0.19), boot2=(0.33, 0.20, 0.13), pack=(0.62, 0.42, 0.25), metal=(0.80, 0.68, 0.36))
+PAL = dict(skin=(0.93, 0.79, 0.66), blush=(0.88, 0.62, 0.55), hair=(0.25, 0.30, 0.33), hair2=(0.31, 0.37, 0.39),
+           white=(0.95, 0.93, 0.88), iris=(0.45, 0.60, 0.52), iris2=(0.22, 0.34, 0.31), dark=(0.16, 0.12, 0.12), mouth=(0.50, 0.24, 0.22),
+           coat=(0.47, 0.50, 0.36), coat2=(0.36, 0.39, 0.29), trim=(0.82, 0.76, 0.62), scarf=(0.63, 0.32, 0.26), legs=(0.36, 0.33, 0.37),
+           boot=(0.38, 0.27, 0.20), boot2=(0.26, 0.19, 0.15), pack=(0.52, 0.40, 0.28), metal=(0.62, 0.57, 0.42), patch=(0.60, 0.52, 0.40))
 MATS = {}
 def mat(name):
     if name in MATS: return MATS[name]
@@ -16,6 +16,8 @@ def mat(name):
     c = PAL[name]; b.inputs['Base Color'].default_value = (c[0] ** 2.2, c[1] ** 2.2, c[2] ** 2.2, 1); b.inputs['Roughness'].default_value = 0.9
     for k in ('Specular IOR Level',):
         if k in b.inputs: b.inputs[k].default_value = 0.15
+    nt = m.node_tree; at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'Col'; mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'
+    mx.inputs[0].default_value = 1; mx.inputs[6].default_value = b.inputs['Base Color'].default_value; nt.links.new(at.outputs['Color'], mx.inputs[7]); nt.links.new(mx.outputs[2], b.inputs['Base Color'])
     m.diffuse_color = (c[0] ** 2.2, c[1] ** 2.2, c[2] ** 2.2, 1); MATS[name] = m; return m
 
 def finish(bm, name, material, subsurf=0, smooth=True, ref=None):
@@ -40,6 +42,7 @@ def frame(t, up):
     if s.length < 1e-4: s = t.cross(Vector((1, 0, 0)))
     s.normalize(); n = s.cross(t).normalized(); return s, n
 
+FS = 1.0
 def tube(name, pts, radii, material, seg=20, up=Vector((0, -1, 0)), flat=1.0, caps=(True, True), subsurf=0, outward=None):
     """Rings along a polyline. radii: per point radius (side axis); flat: thickness ratio along the other axis."""
     pts = [Vector(p) for p in pts]; bm = bmesh.new(); rings = []
@@ -59,12 +62,16 @@ def tube(name, pts, radii, material, seg=20, up=Vector((0, -1, 0)), flat=1.0, ca
             f = (ring[k], ring[(k + 1) % seg], c); bm.faces.new(f if sign > 0 else f[::-1])
     return finish(bm, name, material, subsurf)
 
-def lathe(name, profile, material, center=(0, 0), seg=40, sy=1.0, subsurf=0, cap_top=False, cap_bottom=False, sy_fn=None, off_fn=None):
+def lathe(name, profile, material, center=(0, 0), seg=40, sy=1.0, subsurf=0, cap_top=False, cap_bottom=False, sy_fn=None, off_fn=None, mod=None):
     """profile: [(radius, z)] bottom to top, revolved around Z at center; sy squashes front-back."""
     bm = bmesh.new(); rings = []
     for r, z in profile:
         k = sy_fn(z) if sy_fn else sy; oy = off_fn(z) if off_fn else 0
-        rings.append([bm.verts.new((center[0] + math.cos(a) * r, center[1] + oy + math.sin(a) * r * k, z)) for a in [2 * math.pi * i / seg for i in range(seg)]])
+        ring = []
+        for a in [2 * math.pi * i / seg for i in range(seg)]:
+            rr, zz = mod(a, z, r, len(rings)) if mod else (r, z)
+            ring.append(bm.verts.new((center[0] + math.cos(a) * rr, center[1] + oy + math.sin(a) * rr * k, zz)))
+        rings.append(ring)
     for a, b in zip(rings, rings[1:]):
         for k in range(seg): bm.faces.new((a[k], a[(k + 1) % seg], b[(k + 1) % seg], b[k]))
     if cap_top: bm.faces.new(rings[-1])
@@ -72,23 +79,21 @@ def lathe(name, profile, material, center=(0, 0), seg=40, sy=1.0, subsurf=0, cap
     return finish(bm, name, material, subsurf, ref=lambda c: Vector((center[0], center[1], c.z)))
 
 # ---------------------------------------------------------------- head
-HC = Vector((0, J['head'].y - 0.012, J['head'].z + 0.185)); HR = Vector((0.212, 0.200, 0.195))
-def on_head(d, k=1.0):                       # point on the head ellipsoid along direction d, scaled by k
+HR = Vector((0.190, 0.178, 0.180)); HC = Vector((0, J['head'].y - 0.012, J['head'].z + 0.158)); HS = HR.x / 0.212
+def on_head(d, k=1.0):
     d = Vector(d).normalized(); s = 1 / math.sqrt((d.x / HR.x) ** 2 + (d.y / HR.y) ** 2 + (d.z / HR.z) ** 2)
     return HC + d * s * k
-def head_dir(yaw, pitch):                    # yaw: 0 = front (-Y), + = character's left (+X); pitch: up
-    return Vector((math.sin(yaw) * math.cos(pitch), -math.cos(yaw) * math.cos(pitch), math.sin(pitch)))
+def head_dir(yaw, pitch): return Vector((math.sin(yaw) * math.cos(pitch), -math.cos(yaw) * math.cos(pitch), math.sin(pitch)))
 head = ball('head', HC, HR, 'skin', seg=48, rings=32)
-# softer jaw: pull the lower front in a little and round the cheeks
-for v in head.data.vertices:
+for v in head.data.vertices:                 # a child's face: full cheeks that taper to a small chin
     p = v.co - HC; h = p.z / HR.z
-    if h < -0.15:
-        k = (-h - 0.15) / 0.85; v.co.x = HC.x + p.x * (1 - 0.16 * k * k); v.co.y = HC.y + p.y * (1 - 0.10 * k * k) + 0.012 * k
-for sx in (-1, 1): ball(f'ear_{sx}', on_head(head_dir(sx * 1.52, -0.08), 0.99), (0.022, 0.03, 0.042), 'skin', seg=16, rings=10)
-ball('neck', (0, J['neck_01'].y - 0.01, J['neck_01'].z + 0.02), (0.045, 0.045, 0.06), 'skin', seg=16, rings=10)
+    if h < -0.05:
+        k = (-h - 0.05) / 0.95; v.co.x = HC.x + p.x * (1 - 0.30 * k ** 2.2); v.co.y = HC.y + p.y * (1 - 0.14 * k * k) + 0.010 * k
+for sx in (-1, 1): ball(f'ear_{sx}', on_head(head_dir(sx * 1.50, -0.10), 0.99), (0.016, 0.022, 0.032), 'skin', seg=16, rings=10)
+ball('neck', (0, J['neck_01'].y - 0.012, J['neck_01'].z + 0.022), (0.034, 0.034, 0.055), 'skin', seg=16, rings=10)
 
 def decal(name, yaw, pitch, w, h, material, lift, n=28, rings=6, tilt=0.0, shape=None):
-    """A thin patch that hugs the head surface. w/h are half-sizes in metres measured on the surface."""
+    w *= FS; h *= FS
     c = head_dir(yaw, pitch); right = Vector((0, 0, 1)).cross(c).normalized(); upv = c.cross(right).normalized()
     R = HR.x; bm = bmesh.new(); prev = None; center = bm.verts.new(on_head(c, 1 + lift))
     for j in range(1, rings + 1):
@@ -105,108 +110,153 @@ def decal(name, yaw, pitch, w, h, material, lift, n=28, rings=6, tilt=0.0, shape
         prev = ring
     return finish(bm, name, material, ref=HC)
 
-EY, EP = 0.40, -0.10                         # eye direction (yaw, pitch)
-almond = lambda ca, sa: (ca, sa * (1.0 if sa < 0 else 0.92))
+FS = HR.x / 0.168                               # face features were sized for a smaller head
+# eyes: smaller, with a flat heavy upper lid and a tall iris, set a little apart
+EY, EP = 0.40, -0.07
+def lid(ca, sa):                              # rounded shape with a flattened top
+    return (ca * (1.0 if sa < 0.2 else 1.0 - 0.10 * (sa - 0.2)), sa * 0.62 if sa > 0 else sa)
 for sx in (-1, 1):
-    decal(f'eye_white_{sx}', sx * EY, EP, 0.047, 0.060, 'white', 0.014, shape=almond)
-    decal(f'eye_iris_{sx}', sx * (EY - 0.012), EP - 0.012, 0.037, 0.050, 'iris', 0.022)
-    decal(f'eye_iris2_{sx}', sx * (EY - 0.012), EP + 0.030, 0.036, 0.030, 'iris2', 0.027, shape=lambda ca, sa: (ca, sa if sa > 0 else sa * 0.35))
-    decal(f'eye_pupil_{sx}', sx * (EY - 0.012), EP - 0.006, 0.016, 0.026, 'dark', 0.032)
-    decal(f'eye_hl_{sx}', sx * (EY - 0.012) + 0.075, EP + 0.085, 0.013, 0.016, 'white', 0.038)
-    decal(f'eye_hl2_{sx}', sx * (EY - 0.012) - 0.06, EP - 0.105, 0.007, 0.008, 'white', 0.038)
-    decal(f'blush_{sx}', sx * 0.66, -0.50, 0.034, 0.018, 'blush', 0.012)
-    # upper lash and brow: tubes that follow the surface
-    lash = [on_head(head_dir(sx * (EY + a * 0.27), EP + 0.305 - 0.085 * a * a - (0.05 if a > 0.7 else 0) * (a - 0.7) * 3), 1.034) for a in [x / 6 - 1 + 0.0 for x in range(0, 13)]]
-    tube(f'lash_{sx}', lash, [0.003 + 0.0055 * math.sin(math.pi * i / 12) for i in range(13)], 'dark', seg=8, outward=lambda p: (p - HC), flat=0.5)
-    brow = [on_head(head_dir(sx * (EY - 0.20 + a * 0.36), EP + 0.50 + 0.035 * math.sin(math.pi * a) + 0.03 * (1 - a)), 1.022) for a in [x / 5 for x in range(6)]]
-    tube(f'brow_{sx}', brow, [0.0035, 0.005, 0.0055, 0.005, 0.004, 0.0025], 'hair', seg=8, outward=lambda p: (p - HC), flat=0.5)
-decal('mouth', 0.0, -0.60, 0.022, 0.013, 'mouth', 0.014, shape=lambda ca, sa: (ca, sa if sa < 0 else sa * 0.25))
-decal('nose', 0.0, -0.36, 0.005, 0.004, 'blush', 0.014)
+    t = -sx * 0.10
+    decal(f'eye_white_{sx}', sx * EY, EP, 0.0300, 0.0330, 'white', 0.014, shape=lid, tilt=t)
+    decal(f'eye_iris_{sx}', sx * (EY - 0.015), EP - 0.018, 0.0195, 0.0275, 'iris', 0.022, shape=lambda ca, sa: (ca, sa * 0.80 if sa > 0 else sa))
+    decal(f'eye_iris2_{sx}', sx * (EY - 0.015), EP + 0.012, 0.0190, 0.0150, 'iris2', 0.027, shape=lambda ca, sa: (ca, sa if sa > 0 else sa * 0.3))
+    decal(f'eye_pupil_{sx}', sx * (EY - 0.015), EP - 0.022, 0.0075, 0.0135, 'dark', 0.032)
+    decal(f'eye_hl_{sx}', sx * (EY - 0.015) + 0.055, EP + 0.035, 0.0060, 0.0070, 'white', 0.038)
+    lash = [on_head(head_dir(sx * (EY + a * 0.205) , EP + 0.150 - 0.030 * a * a + sx * 0 - (0.16 * (a - 0.72) if a > 0.72 else 0) + 0.02 * a), 1.034) for a in [x / 6 - 1 for x in range(13)]]
+    tube(f'lash_{sx}', lash, [(0.0018 + 0.0036 * math.sin(math.pi * i / 12) ** 0.7) * FS for i in range(13)], 'dark', seg=8, outward=lambda p: (p - HC), flat=0.5)
+    low = [on_head(head_dir(sx * (EY + a * 0.13), EP - 0.215 + 0.02 * a * a), 1.030) for a in [x / 3 - 1 for x in range(7)]]
+    tube(f'lash_low_{sx}', low, [0.0006, 0.0012, 0.0015, 0.0015, 0.0015, 0.0012, 0.0006], 'dark', seg=6, outward=lambda p: (p - HC), flat=0.5)
+    brow = [on_head(head_dir(sx * (EY - 0.17 + a * 0.33), EP + 0.335 + 0.03 * math.sin(math.pi * a) - 0.012 * a), 1.022) for a in [x / 5 for x in range(6)]]
+    tube(f'brow_{sx}', brow, [0.0016, 0.0026, 0.0028, 0.0026, 0.0020, 0.0010], 'hair', seg=8, outward=lambda p: (p - HC), flat=0.5)
+    # blush as three short strokes rather than a blob
+    for i in range(3):
+        st = [on_head(head_dir(sx * (0.70 + 0.07 * i) + 0.02 * k, -0.40 - 0.07 * k), 1.012) for k in (0, 1)]
+        tube(f'blush_{sx}_{i}', st, [0.0014, 0.0014], 'blush', seg=6, outward=lambda p: (p - HC), flat=0.4)
+mouth = [on_head(head_dir(a * 0.085, -0.52 - 0.012 * (1 - a * a) * 2), 1.014) for a in [x / 3 - 1 for x in range(7)]]
+tube('mouth', mouth, [0.0008, 0.0016, 0.0020, 0.0021, 0.0020, 0.0016, 0.0008], 'mouth', seg=6, outward=lambda p: (p - HC), flat=0.5)
+decal('nose', 0.02, -0.33, 0.0030, 0.0022, 'blush', 0.014)
 
 # ---------------------------------------------------------------- hair
 def strand(name, dirs, lifts, widths, material='hair', thick=0.42, seg=12):
-    extra = 0.014 if material == 'hair2' else 0.0          # alternate layers so neighbouring locks never share a surface
+    extra = 0.016 if material == 'hair2' else 0.0
     pts = [on_head(d, 1 + l + extra * min(1, i / 2)) for i, (d, l) in enumerate(zip(dirs, lifts))]
-    return tube(name, pts, widths, material, seg=seg, outward=lambda p: (p - HC), flat=thick, subsurf=1)
-def arc(a, b, n, bulge=0.0):                 # directions from a to b along the head, n points
-    out = []
-    for i in range(n):
-        t = i / (n - 1); d = a.lerp(b, t).normalized(); out.append(d)
-    return out
+    return tube(name, pts, [w * HS for w in widths], material, seg=seg, outward=lambda p: (p - HC), flat=thick, subsurf=1)
+def arc(a, b, n): return [a.lerp(b, i / (n - 1)).normalized() for i in range(n)]
 CROWN = head_dir(0.0, 1.22); CROWN.y += 0.25; CROWN.normalize()
-# base cap so no scalp shows between strands
 bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=40, v_segments=24, radius=1)
-bmesh.ops.transform(bm, matrix=Matrix.Translation(HC) @ Matrix.Diagonal((HR.x * 1.045, HR.y * 1.045, HR.z * 1.045, 1)), verts=bm.verts)
+bmesh.ops.transform(bm, matrix=Matrix.Translation(HC) @ Matrix.Diagonal((HR.x * 1.05, HR.y * 1.05, HR.z * 1.05, 1)), verts=bm.verts)
 kill = []
 for v in bm.verts:
     p = v.co - HC; yaw = math.atan2(p.x, -p.y); z = p.z / HR.z
-    face = abs(yaw) < 1.25 and z < 0.52 - 0.10 * (abs(yaw) / 1.25) ** 2
-    if face or z < -0.62: kill.append(v)
+    if (abs(yaw) < 1.25 and z < 0.56 - 0.10 * (abs(yaw) / 1.25) ** 2) or z < -0.60: kill.append(v)
 bmesh.ops.delete(bm, geom=kill, context='VERTS'); finish(bm, 'hair_cap', 'hair', ref=HC)
-# bangs: chunky pointed locks over the forehead
-bang = [(-0.92, 0.20, 0.060, 'hair'), (-0.62, 0.08, 0.070, 'hair2'), (-0.30, 0.14, 0.066, 'hair'), (0.02, 0.05, 0.072, 'hair2'), (0.34, 0.15, 0.064, 'hair'), (0.64, 0.07, 0.070, 'hair2'), (0.94, 0.20, 0.060, 'hair')]
+# uneven, slightly unkempt fringe
+bang = [(-0.95, 0.24, 0.058, 'hair'), (-0.66, 0.10, 0.066, 'hair2'), (-0.36, 0.20, 0.060, 'hair'), (-0.06, 0.07, 0.070, 'hair2'), (0.24, 0.22, 0.056, 'hair'), (0.52, 0.12, 0.066, 'hair2'), (0.80, 0.25, 0.058, 'hair'), (1.02, 0.16, 0.050, 'hair2')]
 for i, (yaw, pitch, w, m) in enumerate(bang):
     ds = arc(CROWN, head_dir(yaw, pitch), 9); n = len(ds)
-    strand(f'hair_bang_{i}', ds, [0.05 + 0.035 * math.sin(math.pi * t / (n - 1)) + 0.02 * t / (n - 1) for t in range(n)],
+    strand(f'hair_bang_{i}', ds, [0.05 + 0.04 * math.sin(math.pi * t / (n - 1)) + 0.025 * t / (n - 1) for t in range(n)],
            [w * (0.55 + 0.45 * math.sin(math.pi * min(1, t / (n - 1) * 1.25))) * (1 - (t / (n - 1)) ** 3) + 0.002 for t in range(n)], m)
-# side locks in front of the ears, a little longer
 for sx in (-1, 1):
-    ds = arc(CROWN, head_dir(sx * 1.22, -0.05), 7) + [head_dir(sx * 1.20, -0.35), head_dir(sx * 1.14, -0.62), head_dir(sx * 1.05, -0.80)]
-    strand(f'hair_side_{sx}', ds, [0.05, 0.07, 0.08, 0.085, 0.085, 0.085, 0.085, 0.10, 0.14, 0.20], [0.03, 0.05, 0.062, 0.066, 0.066, 0.064, 0.060, 0.050, 0.034, 0.004], 'hair2')
-# bob: locks round the sides and back, flicking out at the tips
+    ds = arc(CROWN, head_dir(sx * 1.22, -0.05), 7) + [head_dir(sx * 1.20, -0.35), head_dir(sx * 1.15, -0.60), head_dir(sx * 1.10, -0.78)]
+    strand(f'hair_side_{sx}', ds, [0.05, 0.07, 0.08, 0.085, 0.085, 0.085, 0.085, 0.10, 0.15, 0.24], [0.03, 0.05, 0.062, 0.066, 0.066, 0.064, 0.058, 0.046, 0.030, 0.004], 'hair2')
 N = 13
 for i in range(N):
     yaw = 1.50 + (2 * math.pi - 3.0) * i / (N - 1); m = 'hair' if i % 2 else 'hair2'
-    end = -0.72 - 0.06 * math.sin(i * 1.7)
-    ds = arc(CROWN, head_dir(yaw, 0.0), 6) + [head_dir(yaw + 0.03, -0.30), head_dir(yaw + 0.05, -0.55), head_dir(yaw + 0.06, end)]
-    strand(f'hair_back_{i}', ds, [0.05, 0.07, 0.08, 0.085, 0.09, 0.09, 0.10, 0.15, 0.27], [0.03, 0.055, 0.075, 0.085, 0.088, 0.086, 0.078, 0.058, 0.004], m, thick=0.38)
-# a little tuft on top
+    end = -0.74 - 0.10 * math.sin(i * 1.7)
+    ds = arc(CROWN, head_dir(yaw, 0.0), 6) + [head_dir(yaw + 0.03, -0.30), head_dir(yaw + 0.05, -0.55), head_dir(yaw + 0.07, end)]
+    strand(f'hair_back_{i}', ds, [0.05, 0.07, 0.08, 0.085, 0.09, 0.09, 0.10, 0.16, 0.30], [0.03, 0.055, 0.075, 0.085, 0.088, 0.086, 0.076, 0.054, 0.004], m, thick=0.38)
 top = on_head(CROWN, 1.08)
-tube('hair_tuft', subsurf=2, pts=[top, top + Vector((0.012, -0.02, 0.05)), top + Vector((0.045, -0.035, 0.085)), top + Vector((0.085, -0.03, 0.085))], radii=[0.014, 0.013, 0.009, 0.001], material='hair2', seg=8, flat=0.6)
+for k, (dx, dy) in enumerate(((0.05, -0.03), (-0.035, -0.02))):
+    tube(f'hair_tuft_{k}', subsurf=1, pts=[top, top + Vector((dx * 0.2, dy * 0.6, 0.035)), top + Vector((dx * 0.7, dy, 0.058)), top + Vector((dx * 1.5, dy, 0.052))], radii=[0.011, 0.010, 0.007, 0.001], material='hair2', seg=8, flat=0.6)
 
 # ---------------------------------------------------------------- body
-SY = J['spine_02'].y
-coat_y = lambda z: 0.86 if z > 0.6 else 0.86 + 0.08 * (0.6 - z) / 0.2
-coat = lathe('coat', [(0.196, 0.385), (0.200, 0.40), (0.188, 0.46), (0.165, 0.54), (0.140, 0.62), (0.124, 0.69), (0.112, 0.735), (0.086, 0.765), (0.050, 0.785)], 'coat',
-             center=(0, SY), sy_fn=coat_y, seg=44, subsurf=1)
-lathe('coat_hem', [(0.186, 0.372), (0.204, 0.378), (0.207, 0.395), (0.201, 0.412)], 'trim', center=(0, SY), sy_fn=coat_y, seg=44, subsurf=1)
-lathe('coat_inner', [(0.02, 0.43), (0.19, 0.40)], 'coat2', center=(0, SY), sy_fn=coat_y, seg=44)
-# front placket and toggles
-tube('coat_front', [(0, SY - 0.176, 0.41), (0, SY - 0.150, 0.52), (0, SY - 0.123, 0.63), (0, SY - 0.100, 0.72)], [0.016, 0.015, 0.014, 0.012], 'coat2', seg=10, up=Vector((1, 0, 0)), flat=0.35)
-for z, y in ((0.47, -0.168), (0.57, -0.143), (0.66, -0.120)): ball(f'toggle_{z}', (0, SY + y, z), (0.017, 0.010, 0.017), 'metal', seg=14, rings=8)
-# scarf: a soft ring with a knot and two tails at the side
-NZ = J['neck_01'].z + 0.022
-lathe('scarf', [(0.075, NZ - 0.040), (0.108, NZ - 0.030), (0.118, NZ - 0.005), (0.110, NZ + 0.022), (0.078, NZ + 0.034), (0.060, NZ + 0.020)], 'scarf', center=(0, SY + 0.004), sy=0.92, seg=36, subsurf=1)
-ball('scarf_knot', (0.085, SY - 0.075, NZ - 0.015), (0.034, 0.030, 0.032), 'scarf', seg=16, rings=10)
-tube('scarf_tail_a', [(0.088, SY - 0.085, NZ - 0.03), (0.105, SY - 0.115, NZ - 0.10), (0.112, SY - 0.130, NZ - 0.19)], [0.022, 0.030, 0.034], 'scarf', seg=10, flat=0.3, up=Vector((0, -1, 0.2)))
-tube('scarf_tail_b', [(0.092, SY - 0.070, NZ - 0.03), (0.135, SY - 0.085, NZ - 0.085), (0.158, SY - 0.090, NZ - 0.15)], [0.020, 0.027, 0.030], 'scarf', seg=10, flat=0.3, up=Vector((0.3, -1, 0)))
-# backpack with a bedroll
-def rbox(name, c, half, material, power=0.35, seg=32, rings=20):       # rounded box: a sphere pushed towards a cube
+SY = J['spine_02'].y; PZ = J['pelvis'].z; NK = J['neck_01'].z; SH = J['upperarm_l']
+HEM = PZ - 0.075
+cy = lambda z: 0.80 + 0.06 * max(0, (PZ + 0.1 - z) / 0.2)
+def coat_mod(a, z, r, ring):
+    t = max(0.0, min(1.0, (PZ + 0.05 - z) / 0.13))
+    r *= 1 + 0.055 * t * math.sin(7 * a + 1.3) + 0.025 * t * math.sin(13 * a)
+    if ring == 0: z += 0.016 * math.sin(11 * a + 0.5) + 0.012 * math.sin(29 * a) - (0.022 if int(a * 66 / (2 * math.pi)) % 9 == 4 else 0)
+    return r, z
+lathe('coat', [(0.142, HEM - 0.004), (0.146, HEM + 0.012), (0.132, PZ + 0.02), (0.112, PZ + 0.085), (0.112, PZ + 0.16), (0.116, NK - 0.07), (0.108, NK - 0.025), (0.078, NK + 0.004), (0.046, NK + 0.022)], 'coat',
+      center=(0, SY), sy_fn=cy, seg=66, subsurf=1, mod=coat_mod)
+lathe('coat_inner', [(0.02, HEM + 0.05), (0.14, HEM + 0.01)], 'coat2', center=(0, SY), sy_fn=cy, seg=44)
+lathe('coat_belt', [(0.112, PZ + 0.070), (0.121, PZ + 0.074), (0.121, PZ + 0.100), (0.112, PZ + 0.104)], 'boot', center=(0, SY), sy_fn=cy, seg=44)
+def fy(z, r): return SY - r * cy(z)                       # front surface of the coat at height z for radius r
+ball('coat_buckle', (0.012, fy(PZ + 0.087, 0.123), PZ + 0.087), (0.020, 0.006, 0.017), 'metal', seg=14, rings=8)
+tube('coat_front', [(0.012, fy(HEM + 0.02, 0.146) + 0.002, HEM + 0.02), (0.012, fy(PZ + 0.05, 0.122), PZ + 0.05), (0.012, fy(PZ + 0.16, 0.113), PZ + 0.16), (0.012, fy(NK - 0.03, 0.110), NK - 0.03)],
+     [0.009, 0.008, 0.008, 0.007], 'coat2', seg=10, up=Vector((1, 0, 0)), flat=0.35)
+for z in (PZ + 0.145, PZ + 0.215): ball(f'toggle_{z:.2f}', (0.012, fy(z, 0.116), z), (0.011, 0.007, 0.011), 'metal', seg=12, rings=8)
+def rbox(name, c, half, material, power=0.35, seg=28, rings=18, rot=None):
     ob = ball(name, (0, 0, 0), 1, material, seg=seg, rings=rings)
     for v in ob.data.vertices:
-        v.co = Vector([math.copysign(abs(a) ** power, a) * h for a, h in zip(v.co, half)]) + Vector(c)
+        p = Vector([math.copysign(abs(a) ** power, a) * h for a, h in zip(v.co, half)])
+        v.co = (rot @ p if rot else p) + Vector(c)
     return ob
-rbox('pack', (0, SY + 0.185, 0.60), (0.105, 0.058, 0.105), 'pack')
-tube('pack_roll', [(-0.125, SY + 0.185, 0.725), (0.125, SY + 0.185, 0.725)], [0.045, 0.045], 'trim', seg=20)
+# a sewn-on patch and a belt pouch: things that look used and mended
+rbox('coat_patch', (-0.062, fy(HEM + 0.055, 0.136) + 0.012, HEM + 0.058), (0.026, 0.004, 0.024), 'patch', power=0.5, rot=Matrix.Rotation(0.18, 3, 'Y') @ Matrix.Rotation(-0.30, 3, 'Z'))
+rbox('coat_pouch', (0.098, SY - 0.060, PZ + 0.052), (0.030, 0.020, 0.034), 'pack', power=0.45, rot=Matrix.Rotation(0.9, 3, 'Z'))
+rbox('coat_pouch_flap', (0.103, SY - 0.066, PZ + 0.072), (0.032, 0.022, 0.014), 'boot', power=0.45, rot=Matrix.Rotation(0.9, 3, 'Z'))
+# scarf, worn loose
+SZ = NK + 0.020
+lathe('scarf', [(0.058, SZ - 0.034), (0.086, SZ - 0.026), (0.096, SZ - 0.004), (0.090, SZ + 0.018), (0.064, SZ + 0.028), (0.048, SZ + 0.016)], 'scarf', center=(0, SY + 0.004), sy=0.92, seg=36, subsurf=1)
+ball('scarf_knot', (0.066, SY - 0.060, SZ - 0.014), (0.026, 0.023, 0.025), 'scarf', seg=16, rings=10)
+tube('scarf_tail_a', [(0.068, SY - 0.068, SZ - 0.025), (0.082, SY - 0.092, SZ - 0.085), (0.088, SY - 0.104, SZ - 0.165)], [0.017, 0.024, 0.027], 'scarf', seg=10, flat=0.28, up=Vector((0, -1, 0.2)))
+tube('scarf_tail_b', [(0.072, SY - 0.056, SZ - 0.025), (0.106, SY - 0.068, SZ - 0.070), (0.124, SY - 0.072, SZ - 0.120)], [0.015, 0.021, 0.023], 'scarf', seg=10, flat=0.28, up=Vector((0.3, -1, 0)))
+# backpack with a bedroll
+BY = SY + 0.150; BZ = PZ + 0.165
+rbox('pack', (0, BY, BZ), (0.086, 0.050, 0.092), 'pack')
+rbox('pack_flap', (0, BY + 0.046, BZ + 0.035), (0.088, 0.010, 0.042), 'boot', power=0.4)
+rbox('pack_pocket', (0, BY + 0.050, BZ - 0.048), (0.050, 0.012, 0.030), 'pack', power=0.45)
+tube('pack_roll', [(-0.105, BY, BZ + 0.118), (0.105, BY, BZ + 0.118)], [0.036, 0.036], 'trim', seg=20)
 for sx in (-1, 1):
-    tube(f'pack_band_{sx}', [(sx * 0.07, SY + 0.185, 0.725 + 0.0)] * 1 + [(sx * 0.07 + 0.0001, SY + 0.185, 0.7251)], [0.049, 0.049], 'boot', seg=20, caps=(False, False))
-    ball(f'pack_buckle_{sx}', (sx * 0.05, SY + 0.250, 0.60), (0.014, 0.008, 0.018), 'metal', seg=12, rings=8)
-rbox('pack_flap', (0, SY + 0.240, 0.640), (0.108, 0.012, 0.050), 'boot', power=0.4)
+    tube(f'pack_band_{sx}', [(sx * 0.060, BY, BZ + 0.118), (sx * 0.074, BY, BZ + 0.118)], [0.039, 0.039], 'boot', seg=20, caps=(False, False))
+    ball(f'pack_buckle_{sx}', (sx * 0.040, BY + 0.056, BZ + 0.006), (0.010, 0.006, 0.014), 'metal', seg=12, rings=8)
 
 for side, sx in (('l', 1), ('r', -1)):
     S, E, H = J[f'upperarm_{side}'], J[f'lowerarm_{side}'], J[f'hand_{side}']; ax = (H - S).normalized()
-    tube(f'sleeve_{side}', [S - ax * 0.035, S + ax * 0.02, E, H - ax * 0.045, H - ax * 0.005], [0.050, 0.056, 0.058, 0.066, 0.070], 'coat', seg=18, up=Vector((0, 0, 1)), subsurf=1)
-    tube(f'cuff_{side}', [H - ax * 0.022, H - ax * 0.002, H + ax * 0.012], [0.068, 0.076, 0.070], 'trim', seg=18, up=Vector((0, 0, 1)), subsurf=1)
-    # mitten: the palm faces down in this pose, thumb forward
-    ball(f'hand_{side}', H + ax * 0.058, (0.058, 0.043, 0.036), 'skin', seg=20, rings=12)
-    ball(f'thumb_{side}', H + ax * 0.040 + Vector((0, -0.042, -0.008)), (0.020, 0.026, 0.017), 'skin', seg=12, rings=8)
-    Hp, K, A, B = J[f'thigh_{side}'], J[f'calf_{side}'], J[f'foot_{side}'], J[f'ball_{side}']
-    tube(f'leg_{side}', [Hp + Vector((0, 0, 0.03)), Hp + Vector((0, 0, -0.03)), K, A.lerp(K, 0.45)], [0.066, 0.068, 0.056, 0.050], 'legs', seg=16, subsurf=1)
-    tube(f'boot_{side}', [A.lerp(K, 0.62), A.lerp(K, 0.25), A + Vector((0, -0.004, -0.01))], [0.066, 0.064, 0.062], 'boot', seg=18, subsurf=1)
-    lathe(f'bootcuff_{side}', [(0.066, A.lerp(K, 0.58).z), (0.078, A.lerp(K, 0.62).z), (0.078, A.lerp(K, 0.72).z), (0.066, A.lerp(K, 0.76).z)], 'trim', center=(A.x, A.lerp(K, 0.66).y), seg=20, subsurf=1)
-    ball(f'foot_{side}', (A.x, A.y - 0.052, 0.050), (0.068, 0.116, 0.050), 'boot', seg=24, rings=14)
-    ball(f'toe_{side}', (A.x, A.y - 0.115, 0.046), (0.062, 0.058, 0.046), 'boot2', seg=20, rings=12)
-    ball(f'sole_{side}', (A.x, A.y - 0.060, 0.014), (0.072, 0.128, 0.016), 'boot2', seg=24, rings=8)
+    tube(f'sleeve_{side}', [S - ax * 0.030, S + ax * 0.02, S.lerp(E, 0.55), E, E.lerp(H, 0.35), E.lerp(H, 0.6), H - ax * 0.050, H - ax * 0.022], [0.043, 0.047, 0.050, 0.047, 0.054, 0.051, 0.058, 0.060], 'coat', seg=18, up=Vector((0, 0, 1)), subsurf=1)
+    tube(f'sleeve_roll_{side}', [H - ax * 0.046, H - ax * 0.028, H - ax * 0.010], [0.059, 0.067, 0.061], 'coat2', seg=18, up=Vector((0, 0, 1)), subsurf=1)
+    tube(f'sleeve_arm_{side}', [H - ax * 0.05, H + ax * 0.004], [0.027, 0.024], 'skin', seg=14, up=Vector((0, 0, 1)))
+    M1 = J[f'middle_01_{side}']
+    ball(f'hand_{side}', H.lerp(M1, 0.55), (0.036, 0.030, 0.0135), 'skin', seg=20, rings=12)
+    for fn, r0 in (('index', 0.0105), ('middle', 0.0110), ('ring', 0.0102), ('pinky', 0.0088), ('thumb', 0.0118)):
+        fp = [J[f'{fn}_0{k}_{side}'] for k in (1, 2, 3)] + [J[f'{fn}_04_leaf_{side}']]
+        tube(f'finger_{fn}_{side}', [fp[0] - (fp[1] - fp[0]) * 0.5] + fp, [r0, r0, r0 * 0.95, r0 * 0.88, r0 * 0.6], 'skin', seg=10, up=Vector((0, 0, 1)), subsurf=1)
+    if side == 'l': rbox('sleeve_patch_l', E + Vector((-0.01, 0.040, 0.0)), (0.026, 0.006, 0.022), 'patch', power=0.5)
+    Hp, K, A = J[f'thigh_{side}'], J[f'calf_{side}'], J[f'foot_{side}']
+    def puff(a, z, r, ring): return r * (1 + 0.05 * math.sin(5 * a + sx) * (1 if 0 < ring < 5 else 0.3)), z + (0.010 * math.sin(9 * a) if ring == 0 else 0)
+    zk = Hp.lerp(K, 0.86).z
+    lathe(f'shorts_{side}', [(0.060, zk - 0.004), (0.074, zk + 0.004), (0.083, zk + 0.045), (0.084, Hp.lerp(K, 0.45).z), (0.078, Hp.z - 0.02), (0.066, Hp.z + 0.035)], 'legs', center=(Hp.x * 1.05, Hp.lerp(K, 0.5).y), seg=22, subsurf=1, mod=puff)
+    tube(f'leg_{side}', [Hp.lerp(K, 0.70), K, A.lerp(K, 0.50)], [0.043, 0.040, 0.038], 'skin', seg=16, subsurf=1)
+    tube(f'boot_{side}', [A.lerp(K, 0.62), A.lerp(K, 0.30), A + Vector((0, -0.004, -0.012))], [0.060, 0.058, 0.060], 'boot', seg=18, subsurf=1)
+    zc = A.lerp(K, 0.62).z
+    lathe(f'bootcuff_{side}', [(0.058, zc - 0.030), (0.069, zc - 0.022), (0.071, zc + 0.010), (0.060, zc + 0.020)], 'trim', center=(A.x, A.lerp(K, 0.6).y), seg=20, subsurf=1)
+    tube(f'bootstrap_{side}', [(A.x - 0.062, A.y + 0.0, A.z + 0.035), (A.x, A.y - 0.066, A.z + 0.040), (A.x + 0.062, A.y, A.z + 0.035)], [0.009, 0.009, 0.009], 'boot2', seg=8, flat=0.4, outward=lambda p: Vector((p.x - A.x, p.y - A.y, 0)))
+    ball(f'bootbuckle_{side}', (A.x + sx * 0.050, A.y - 0.040, A.z + 0.038), (0.010, 0.010, 0.012), 'metal', seg=10, rings=6)
+    ball(f'foot_{side}', (A.x, A.y - 0.046, 0.052), (0.066, 0.110, 0.052), 'boot', seg=24, rings=14)
+    ball(f'toe_{side}', (A.x, A.y - 0.108, 0.048), (0.061, 0.056, 0.047), 'boot2', seg=20, rings=12)
+    ball(f'sole_{side}', (A.x, A.y - 0.052, 0.016), (0.070, 0.122, 0.018), 'boot2', seg=24, rings=8)
+
+# ---------------------------------------------------------------- painted layer
+# Hand-painted feel: uneven tone across every surface, and grime towards the bottom edge of cloth and leather.
+from mathutils import noise
+for ob in COL.objects:
+    me = ob.data; ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); matn = me.materials[0].name
+    flat = matn in ('white', 'iris', 'iris2', 'dark', 'blush', 'mouth'); zs = [v.co.z for v in me.vertices]; z0, z1 = min(zs), max(zs)
+    worn = matn in ('coat', 'coat2', 'legs', 'boot', 'boot2', 'pack', 'scarf', 'trim', 'patch')
+    hard = matn in ('boot', 'boot2', 'pack', 'metal')
+    for i, v in enumerate(me.vertices):
+        p = v.co; k = 1.0; warm = 1.0
+        if not flat:
+            amp = 0.05 if matn == 'skin' else 0.15
+            k += amp * noise.noise(p * 6.0) + amp * 0.7 * noise.noise(p * 19.0 + Vector((3, 1, 7)))
+            if worn and z1 - z0 > 0.03: k -= 0.26 * max(0.0, 1 - (p.z - z0) / ((z1 - z0) * 0.40)) ** 1.4      # dirt creeping up from the hem
+            if matn.startswith('hair'): k += 0.14 * (p.z - HC.z) / HR.z
+            if hard and noise.noise(p * 70.0) > 0.42: k += 0.22                                                 # scuffs on leather and metal
+            if matn == 'skin' and ob.name.startswith(('leg', 'hand', 'finger')): k -= 0.05 + 0.06 * max(0, noise.noise(p * 30.0))   # grubby knees and hands
+            warm = 0.95 if worn else 1.0
+        k = max(0.50, min(1.22, k)); ca.data[i].color = (k, k * (0.99 if worn else 1), k * warm, 1)
 
 bpy.ops.wm.save_as_mainfile(filepath='./character.blend')
 print('objects', len(COL.objects), 'verts', sum(len(o.data.vertices) for o in COL.objects))

@@ -4,19 +4,19 @@ SRC = '../../web/assets/real/mannequin-female.glb'
 def factor(name):
     n = name
     if n == 'pelvis': return None            # set from leg length
-    if n.startswith('thigh'): return (0.78, 1.0, 1.0)   # hip width only (x), keep tiny offsets
-    if n.startswith('calf'): return 0.50
-    if n.startswith('foot'): return 0.50
+    if n.startswith('thigh'): return (0.72, 1.0, 1.0)   # hip width only (x), keep tiny offsets
+    if n.startswith('calf'): return 0.60
+    if n.startswith('foot'): return 0.60
     if n.startswith('ball'): return 0.62
-    if n.startswith('spine_01'): return 0.55
-    if n.startswith('spine'): return 0.56
-    if n.startswith('neck'): return 0.50
+    if n.startswith('spine_01'): return 0.62
+    if n.startswith('spine'): return 0.64
+    if n.startswith('neck'): return 0.55
     if n == 'head': return 0.45
     if n == 'head_leaf': return 1.0
     if n.startswith('clavicle'): return 0.62
     if n.startswith('upperarm'): return 0.80
-    if n.startswith('lowerarm'): return 0.60
-    if n.startswith('hand'): return 0.50
+    if n.startswith('lowerarm'): return 0.70
+    if n.startswith('hand'): return 0.60
     return 0.62                               # fingers
 def quat_mat(q):
     x, y, z, w = q
