@@ -87,7 +87,7 @@ def prof(h):
     if h >= 0:
         c = math.sqrt(max(0.0, 1 - h * h)); return c, c, c * 1.06
     u = -h; base = max(0.0, 1 - u * u)
-    side = base ** 0.30 * (1 - 0.50 * ss(0.42, 1.0, u)) * (1 + 0.035 * math.sin(math.pi * min(1, u / 0.6)))
+    side = base ** 0.30 * (1 - 0.46 * ss(0.50, 1.0, u)) * (1 + 0.065 * math.sin(math.pi * min(1, u / 0.7)))
     front = base ** 0.26 * (1 - 0.16 * ss(0.15, 0.95, u))
     back = base ** 0.5 * (1.06 - 0.36 * ss(0.20, 1.0, u))
     return side, front, back
@@ -136,29 +136,31 @@ def decal(name, yaw, pitch, w, h, material, lift, n=28, rings=6, tilt=0.0, shape
 
 FS = HR.x / 0.168                               # face features were sized for a smaller head
 # eyes: smaller, with a flat heavy upper lid and a tall iris, set a little apart
-EY, EP = 0.40, -0.07
-def lid(ca, sa):                              # rounded shape with a flattened top
-    return (ca * (1.0 if sa < 0.2 else 1.0 - 0.10 * (sa - 0.2)), sa * 0.62 if sa > 0 else sa)
+EY, EP = 0.45, -0.15                          # eyes set wide and low on a broad face
+PAL['skin2'] = (0.84, 0.68, 0.56); PAL['teeth'] = (0.97, 0.95, 0.90); PAL['iris3'] = (0.66, 0.78, 0.66)
 for sx in (-1, 1):
-    t = -sx * 0.10
-    decal(f'eye_white_{sx}', sx * EY, EP, 0.0300, 0.0330, 'white', 0.014, shape=lid, tilt=t)
-    decal(f'eye_iris_{sx}', sx * (EY - 0.015), EP - 0.018, 0.0195, 0.0275, 'iris', 0.022, shape=lambda ca, sa: (ca, sa * 0.80 if sa > 0 else sa))
-    decal(f'eye_iris2_{sx}', sx * (EY - 0.015), EP + 0.012, 0.0190, 0.0150, 'iris2', 0.027, shape=lambda ca, sa: (ca, sa if sa > 0 else sa * 0.3))
-    decal(f'eye_pupil_{sx}', sx * (EY - 0.015), EP - 0.022, 0.0075, 0.0135, 'dark', 0.032)
-    decal(f'eye_hl_{sx}', sx * (EY - 0.015) + 0.055, EP + 0.035, 0.0060, 0.0070, 'white', 0.038)
-    lash = [on_head(head_dir(sx * (EY + a * 0.205) , EP + 0.150 - 0.030 * a * a + sx * 0 - (0.16 * (a - 0.72) if a > 0.72 else 0) + 0.02 * a), 1.034) for a in [x / 6 - 1 for x in range(13)]]
-    tube(f'lash_{sx}', lash, [(0.0018 + 0.0036 * math.sin(math.pi * i / 12) ** 0.7) * FS for i in range(13)], 'dark', seg=8, outward=lambda p: (p - HC), flat=0.5)
-    low = [on_head(head_dir(sx * (EY + a * 0.13), EP - 0.215 + 0.02 * a * a), 1.030) for a in [x / 3 - 1 for x in range(7)]]
-    tube(f'lash_low_{sx}', low, [0.0006, 0.0012, 0.0015, 0.0015, 0.0015, 0.0012, 0.0006], 'dark', seg=6, outward=lambda p: (p - HC), flat=0.5)
-    brow = [on_head(head_dir(sx * (EY - 0.17 + a * 0.33), EP + 0.335 + 0.03 * math.sin(math.pi * a) - 0.012 * a), 1.022) for a in [x / 5 for x in range(6)]]
-    tube(f'brow_{sx}', brow, [0.0016, 0.0026, 0.0028, 0.0026, 0.0020, 0.0010], 'hair', seg=8, outward=lambda p: (p - HC), flat=0.5)
-    # blush as three short strokes rather than a blob
+    decal(f'eye_white_{sx}', sx * EY, EP, 0.0345, 0.0365, 'white', 0.014, shape=lambda ca, sa: (ca, sa * 0.94 if sa > 0 else sa))
+    cx, cp = sx * (EY - 0.012), EP - 0.006
+    decal(f'eye_iris_{sx}', cx, cp, 0.0235, 0.0265, 'iris', 0.022)
+    decal(f'eye_iris3_{sx}', cx, cp - 0.030, 0.0165, 0.0150, 'iris3', 0.026)                 # lighter lower half
+    decal(f'eye_iris2_{sx}', cx, cp + 0.050, 0.0225, 0.0130, 'iris2', 0.028, shape=lambda ca, sa: (ca * (1 - 0.25 * max(0, sa)), sa if sa > 0 else sa * 0.25))   # lid shadow on the iris
+    decal(f'eye_pupil_{sx}', cx, cp - 0.004, 0.0080, 0.0125, 'dark', 0.032)
+    decal(f'eye_hl_{sx}', cx + 0.060, cp + 0.060, 0.0062, 0.0068, 'white', 0.038)
+    # thick arched upper lid, heaviest in the middle, with a small flick at the outer corner
+    lash = [on_head(head_dir(sx * (EY + a * 0.215), EP + 0.215 - 0.105 * a * a - (0.10 * (a - 0.8) if a > 0.8 else 0)), 1.034) for a in [x / 7 - 1 for x in range(15)]]
+    tube(f'lash_{sx}', lash, [(0.0016 + 0.0052 * math.sin(math.pi * i / 14) ** 0.6) * FS for i in range(15)], 'dark', seg=8, outward=lambda p: (p - HC), flat=0.5)
+    low = [on_head(head_dir(sx * (EY + a * 0.15), EP - 0.225 + 0.035 * a * a), 1.030) for a in [x / 3 - 1 for x in range(7)]]
+    tube(f'lash_low_{sx}', low, [0.0005, 0.0011, 0.0014, 0.0014, 0.0014, 0.0011, 0.0005], 'dark', seg=6, outward=lambda p: (p - HC), flat=0.5)
+    brow = [on_head(head_dir(sx * (EY - 0.17 + a * 0.34), EP + 0.42 + 0.035 * math.sin(math.pi * a) + 0.02 * a), 1.022) for a in [x / 5 for x in range(6)]]
+    tube(f'brow_{sx}', brow, [0.0016, 0.0028, 0.0030, 0.0028, 0.0022, 0.0010], 'hair', seg=8, outward=lambda p: (p - HC), flat=0.5)
     for i in range(3):
-        st = [on_head(head_dir(sx * (0.70 + 0.07 * i) + 0.02 * k, -0.40 - 0.07 * k), 1.012) for k in (0, 1)]
+        st = [on_head(head_dir(sx * (0.74 + 0.07 * i) + 0.02 * k, -0.46 - 0.07 * k), 1.012) for k in (0, 1)]
         tube(f'blush_{sx}_{i}', st, [0.0014, 0.0014], 'blush', seg=6, outward=lambda p: (p - HC), flat=0.4)
-mouth = [on_head(head_dir(a * 0.085, -0.52 - 0.012 * (1 - a * a) * 2), 1.014) for a in [x / 3 - 1 for x in range(7)]]
-tube('mouth', mouth, [0.0008, 0.0016, 0.0020, 0.0021, 0.0020, 0.0016, 0.0008], 'mouth', seg=6, outward=lambda p: (p - HC), flat=0.5)
-decal('nose', 0.02, -0.33, 0.0030, 0.0022, 'blush', 0.014)
+# open, cheerful mouth: dark inside, a strip of upper teeth
+mshape = lambda ca, sa: (ca * (1.0 if sa > 0 else 0.80 + 0.2 * (1 + sa)), sa * 0.55 if sa > 0 else sa)
+decal('mouth', 0.0, -0.60, 0.0200, 0.0150, 'mouth', 0.014, shape=mshape)
+decal('mouth_teeth', 0.0, -0.575, 0.0150, 0.0048, 'teeth', 0.020, shape=lambda ca, sa: (ca, sa * 0.5 if sa > 0 else sa))
+decal('nose', 0.0, -0.40, 0.0030, 0.0022, 'blush', 0.014)
 
 # ---------------------------------------------------------------- hair
 def strand(name, dirs, lifts, widths, material='hair', thick=0.42, seg=12):
@@ -195,6 +197,12 @@ for i in range(N):
     end = -0.52 - 0.12 * math.sin(i * 1.7)
     ds = arc(CROWN, head_dir(yaw, 0.0), 6) + [head_dir(yaw + 0.03, -0.20), head_dir(yaw + 0.06, -0.38), head_dir(yaw + 0.09, end)]
     strand(f'hair_back_{i}', ds, [0.05, 0.07, 0.082, 0.09, 0.094, 0.094, 0.098, 0.15, 0.24 + 0.07 * math.sin(i * 2.3)], [0.03, 0.055, 0.075, 0.085, 0.088, 0.084, 0.072, 0.050, 0.004], m, thick=0.40)
+for sx in (-1, 1):
+    for k, (p0, p1, out) in enumerate(((0.10, -0.08, 0.30),)):
+        ds = arc(CROWN, head_dir(sx * 1.45, 0.35), 5) + [head_dir(sx * 1.50, p0), head_dir(sx * 1.52, p1)]
+        strand(f'hair_flick_{sx}_{k}', ds, [0.05, 0.08, 0.10, 0.11, 0.12, 0.17, out], [0.03, 0.05, 0.058, 0.060, 0.054, 0.036, 0.004], 'hair' if k else 'hair2', thick=0.45)
+ds = arc(CROWN, head_dir(0.06, -0.02), 10); n = len(ds)
+strand('hair_bang_mid', ds, [0.06 + 0.05 * math.sin(math.pi * t / (n - 1)) + 0.03 * t / (n - 1) for t in range(n)], [0.050 * (0.5 + 0.5 * math.sin(math.pi * min(1, t / (n - 1) * 1.3))) * (1 - (t / (n - 1)) ** 3) + 0.002 for t in range(n)], 'hair')
 top = on_head(CROWN, 1.08)
 for k, (dx, dy) in enumerate(((0.05, -0.03), (-0.035, -0.02))):
     tube(f'hair_tuft_{k}', subsurf=1, pts=[top, top + Vector((dx * 0.2, dy * 0.6, 0.035)), top + Vector((dx * 0.7, dy, 0.058)), top + Vector((dx * 1.5, dy, 0.052))], radii=[0.011, 0.010, 0.007, 0.001], material='hair2', seg=8, flat=0.6)
@@ -245,7 +253,11 @@ for sx in (-1, 1):
 
 for side, sx in (('l', 1), ('r', -1)):
     S, E, H = J[f'upperarm_{side}'], J[f'lowerarm_{side}'], J[f'hand_{side}']; ax = (H - S).normalized()
-    tube(f'sleeve_{side}', [S - ax * 0.030, S + ax * 0.02, S.lerp(E, 0.55), E, E.lerp(H, 0.35), E.lerp(H, 0.6), H - ax * 0.050, H - ax * 0.022], [0.043, 0.047, 0.050, 0.047, 0.054, 0.051, 0.058, 0.060], 'coat', seg=18, up=Vector((0, 0, 1)), subsurf=1)
+    # arm in two parts: a fuller upper arm, a pinched elbow with folds either side, then a forearm that widens to the cuff
+    tube(f'sleeve_{side}', [S - ax * 0.030, S + ax * 0.018, S.lerp(E, 0.45), S.lerp(E, 0.80), E - ax * 0.012, E + ax * 0.004, E + ax * 0.020, E.lerp(H, 0.40), E.lerp(H, 0.70), H - ax * 0.050, H - ax * 0.022],
+         [0.044, 0.056, 0.055, 0.050, 0.054, 0.034, 0.054, 0.052, 0.055, 0.059, 0.061], 'coat', seg=18, up=Vector((0, 0, 1)))
+    tube(f'sleeve_seam_{side}', [S + ax * 0.004, S + ax * 0.012, S + ax * 0.020], [0.050, 0.0555, 0.051], 'coat2', seg=18, up=Vector((0, 0, 1)), subsurf=1)
+    tube(f'sleeve_elbow_{side}', [E - ax * 0.006, E + ax * 0.004, E + ax * 0.014], [0.034, 0.040, 0.034], 'coat2', seg=18, up=Vector((0, 0, 1)), subsurf=1)
     tube(f'sleeve_roll_{side}', [H - ax * 0.046, H - ax * 0.028, H - ax * 0.010], [0.059, 0.067, 0.061], 'coat2', seg=18, up=Vector((0, 0, 1)), subsurf=1)
     tube(f'sleeve_arm_{side}', [H - ax * 0.05, H + ax * 0.004], [0.027, 0.024], 'skin', seg=14, up=Vector((0, 0, 1)))
     M1 = J[f'middle_01_{side}']
@@ -258,7 +270,8 @@ for side, sx in (('l', 1), ('r', -1)):
     def puff(a, z, r, ring): return r * (1 + 0.05 * math.sin(5 * a + sx) * (1 if 0 < ring < 5 else 0.3)), z + (0.010 * math.sin(9 * a) if ring == 0 else 0)
     zk = Hp.lerp(K, 0.86).z
     lathe(f'shorts_{side}', [(0.060, zk - 0.004), (0.074, zk + 0.004), (0.083, zk + 0.045), (0.084, Hp.lerp(K, 0.45).z), (0.078, Hp.z - 0.02), (0.066, Hp.z + 0.035)], 'legs', center=(Hp.x * 1.05, Hp.lerp(K, 0.5).y), seg=22, subsurf=1, mod=puff)
-    tube(f'leg_{side}', [Hp.lerp(K, 0.70), K, A.lerp(K, 0.50)], [0.043, 0.040, 0.038], 'skin', seg=16, subsurf=1)
+    tube(f'leg_{side}', [Hp.lerp(K, 0.70), K + Vector((0, 0, 0.03)), K, K - Vector((0, 0, 0.03)), A.lerp(K, 0.72), A.lerp(K, 0.50)], [0.043, 0.041, 0.043, 0.037, 0.042, 0.038], 'skin', seg=16, subsurf=1)
+    ball(f'leg_knee_{side}', K + Vector((0, -0.030, 0.004)), (0.026, 0.018, 0.028), 'skin', seg=14, rings=8)
     tube(f'boot_{side}', [A.lerp(K, 0.62), A.lerp(K, 0.30), A + Vector((0, -0.004, -0.012))], [0.060, 0.058, 0.060], 'boot', seg=18, subsurf=1)
     zc = A.lerp(K, 0.62).z
     lathe(f'bootcuff_{side}', [(0.058, zc - 0.030), (0.069, zc - 0.022), (0.071, zc + 0.010), (0.060, zc + 0.020)], 'trim', center=(A.x, A.lerp(K, 0.6).y), seg=20, subsurf=1)
@@ -273,7 +286,7 @@ for side, sx in (('l', 1), ('r', -1)):
 from mathutils import noise
 for ob in COL.objects:
     me = ob.data; ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); matn = me.materials[0].name
-    flat = matn in ('white', 'iris', 'iris2', 'dark', 'blush', 'mouth'); zs = [v.co.z for v in me.vertices]; z0, z1 = min(zs), max(zs)
+    flat = matn in ('white', 'iris', 'iris2', 'iris3', 'dark', 'blush', 'mouth', 'teeth', 'skin2'); zs = [v.co.z for v in me.vertices]; z0, z1 = min(zs), max(zs)
     worn = matn in ('coat', 'coat2', 'legs', 'boot', 'boot2', 'pack', 'scarf', 'trim', 'patch')
     hard = matn in ('boot', 'boot2', 'pack', 'metal')
     for i, v in enumerate(me.vertices):

@@ -17,7 +17,7 @@ def factor(name):
     if n.startswith('upperarm'): return 0.80
     if n.startswith('lowerarm'): return 0.70
     if n.startswith('hand'): return 0.60
-    return 0.62                               # fingers
+    return 0.46                               # fingers
 def quat_mat(q):
     x, y, z, w = q
     return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)], [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
