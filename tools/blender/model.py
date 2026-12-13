@@ -80,17 +80,41 @@ def lathe(name, profile, material, center=(0, 0), seg=40, sy=1.0, subsurf=0, cap
 
 # ---------------------------------------------------------------- head
 HR = Vector((0.190, 0.178, 0.180)); HC = Vector((0, J['head'].y - 0.012, J['head'].z + 0.158)); HS = HR.x / 0.212
-def on_head(d, k=1.0):
-    d = Vector(d).normalized(); s = 1 / math.sqrt((d.x / HR.x) ** 2 + (d.y / HR.y) ** 2 + (d.z / HR.z) ** 2)
-    return HC + d * s * k
+def ss(a, b, x): t = max(0.0, min(1.0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
+# Head profile, by height h (-1 chin .. +1 crown): half-width, and depth to the front and to the back.
+# Round skull, full cheeks that stay wide down to the mouth, then a quick taper to a small chin; flat face, skull reaching back.
+def prof(h):
+    if h >= 0:
+        c = math.sqrt(max(0.0, 1 - h * h)); return c, c, c * 1.06
+    u = -h; base = max(0.0, 1 - u * u)
+    side = base ** 0.30 * (1 - 0.50 * ss(0.42, 1.0, u)) * (1 + 0.035 * math.sin(math.pi * min(1, u / 0.6)))
+    front = base ** 0.26 * (1 - 0.16 * ss(0.15, 0.95, u))
+    back = base ** 0.5 * (1.06 - 0.36 * ss(0.20, 1.0, u))
+    return side, front, back
+def head_pt(h, a):                            # a: 0 = front, +pi/2 = character's left
+    side, front, back = prof(h); c = math.cos(a)
+    return Vector((side * HR.x * math.sin(a), -(front if c > 0 else back) * HR.y * c, h * HR.z))
+def on_head(d, k=1.0):                        # surface point along direction d from the head centre, scaled by k
+    d = Vector(d).normalized(); dh = math.hypot(d.x, d.y); yaw = math.atan2(d.x, -d.y)
+    lo, hi = -0.9995, 0.9995
+    for _ in range(40):
+        h = (lo + hi) / 2; side, front, back = prof(h); dep = (front if math.cos(yaw) > 0 else back) * HR.y
+        a = math.atan2(math.sin(yaw) * dep, math.cos(yaw) * side * HR.x) if side > 1e-9 else yaw
+        p = head_pt(h, a)
+        if p.z * dh > d.z * math.hypot(p.x, p.y): hi = h
+        else: lo = h
+    return HC + p * k
 def head_dir(yaw, pitch): return Vector((math.sin(yaw) * math.cos(pitch), -math.cos(yaw) * math.cos(pitch), math.sin(pitch)))
-head = ball('head', HC, HR, 'skin', seg=48, rings=32)
-for v in head.data.vertices:                 # a child's face: full cheeks that taper to a small chin
-    p = v.co - HC; h = p.z / HR.z
-    if h < -0.05:
-        k = (-h - 0.05) / 0.95; v.co.x = HC.x + p.x * (1 - 0.30 * k ** 2.2); v.co.y = HC.y + p.y * (1 - 0.14 * k * k) + 0.010 * k
-for sx in (-1, 1): ball(f'ear_{sx}', on_head(head_dir(sx * 1.50, -0.10), 0.99), (0.016, 0.022, 0.032), 'skin', seg=16, rings=10)
-ball('neck', (0, J['neck_01'].y - 0.012, J['neck_01'].z + 0.022), (0.034, 0.034, 0.055), 'skin', seg=16, rings=10)
+bm = bmesh.new(); rows = []; NA = 56
+hs = [math.sin(math.pi * (i / 40 - 0.5)) for i in range(1, 40)]
+for h in hs: rows.append([bm.verts.new(HC + head_pt(h, 2 * math.pi * k / NA)) for k in range(NA)])
+for r0, r1 in zip(rows, rows[1:]):
+    for k in range(NA): bm.faces.new((r0[k], r0[(k + 1) % NA], r1[(k + 1) % NA], r1[k]))
+bot = bm.verts.new(HC + Vector((0, -0.012, -HR.z * 0.985))); topv = bm.verts.new(HC + Vector((0, 0, HR.z)))
+for k in range(NA): bm.faces.new((bot, rows[0][(k + 1) % NA], rows[0][k])); bm.faces.new((topv, rows[-1][k], rows[-1][(k + 1) % NA]))
+head = finish(bm, 'head', 'skin', subsurf=1)
+for sx in (-1, 1): ball(f'ear_{sx}', on_head(head_dir(sx * 1.50, -0.16), 0.985), (0.018, 0.026, 0.038), 'skin', seg=16, rings=10)
+ball('neck', (0, J['neck_01'].y - 0.004, J['neck_01'].z + 0.028), (0.038, 0.038, 0.062), 'skin', seg=16, rings=10)
 
 def decal(name, yaw, pitch, w, h, material, lift, n=28, rings=6, tilt=0.0, shape=None):
     w *= FS; h *= FS
@@ -143,13 +167,19 @@ def strand(name, dirs, lifts, widths, material='hair', thick=0.42, seg=12):
     return tube(name, pts, [w * HS for w in widths], material, seg=seg, outward=lambda p: (p - HC), flat=thick, subsurf=1)
 def arc(a, b, n): return [a.lerp(b, i / (n - 1)).normalized() for i in range(n)]
 CROWN = head_dir(0.0, 1.22); CROWN.y += 0.25; CROWN.normalize()
-bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=40, v_segments=24, radius=1)
-bmesh.ops.transform(bm, matrix=Matrix.Translation(HC) @ Matrix.Diagonal((HR.x * 1.05, HR.y * 1.05, HR.z * 1.05, 1)), verts=bm.verts)
-kill = []
-for v in bm.verts:
-    p = v.co - HC; yaw = math.atan2(p.x, -p.y); z = p.z / HR.z
-    if (abs(yaw) < 1.25 and z < 0.56 - 0.10 * (abs(yaw) / 1.25) ** 2) or z < -0.60: kill.append(v)
-bmesh.ops.delete(bm, geom=kill, context='VERTS'); finish(bm, 'hair_cap', 'hair', ref=HC)
+bm = bmesh.new(); grid = {}
+NY, NP = 48, 22
+for jy in range(NY):
+    yaw = -math.pi + 2 * math.pi * jy / NY
+    for jp in range(NP + 1):
+        pitch = -0.50 + (1.52 + 0.50) * jp / NP
+        if abs(yaw) < 1.22 and pitch < 0.58 - 0.12 * (abs(yaw) / 1.22) ** 2: continue      # leave the face open
+        grid[(jy, jp)] = bm.verts.new(on_head(head_dir(yaw, pitch), 1.045))
+for jy in range(NY):
+    for jp in range(NP):
+        q = [grid.get((jy, jp)), grid.get(((jy + 1) % NY, jp)), grid.get(((jy + 1) % NY, jp + 1)), grid.get((jy, jp + 1))]
+        if all(q): bm.faces.new(q)
+finish(bm, 'hair_cap', 'hair', ref=HC)
 # uneven, slightly unkempt fringe
 bang = [(-0.95, 0.24, 0.058, 'hair'), (-0.66, 0.10, 0.066, 'hair2'), (-0.36, 0.20, 0.060, 'hair'), (-0.06, 0.07, 0.070, 'hair2'), (0.24, 0.22, 0.056, 'hair'), (0.52, 0.12, 0.066, 'hair2'), (0.80, 0.25, 0.058, 'hair'), (1.02, 0.16, 0.050, 'hair2')]
 for i, (yaw, pitch, w, m) in enumerate(bang):
@@ -157,14 +187,14 @@ for i, (yaw, pitch, w, m) in enumerate(bang):
     strand(f'hair_bang_{i}', ds, [0.05 + 0.04 * math.sin(math.pi * t / (n - 1)) + 0.025 * t / (n - 1) for t in range(n)],
            [w * (0.55 + 0.45 * math.sin(math.pi * min(1, t / (n - 1) * 1.25))) * (1 - (t / (n - 1)) ** 3) + 0.002 for t in range(n)], m)
 for sx in (-1, 1):
-    ds = arc(CROWN, head_dir(sx * 1.22, -0.05), 7) + [head_dir(sx * 1.20, -0.35), head_dir(sx * 1.15, -0.60), head_dir(sx * 1.10, -0.78)]
-    strand(f'hair_side_{sx}', ds, [0.05, 0.07, 0.08, 0.085, 0.085, 0.085, 0.085, 0.10, 0.15, 0.24], [0.03, 0.05, 0.062, 0.066, 0.066, 0.064, 0.058, 0.046, 0.030, 0.004], 'hair2')
+    ds = arc(CROWN, head_dir(sx * 1.22, -0.05), 7) + [head_dir(sx * 1.24, -0.30), head_dir(sx * 1.22, -0.50), head_dir(sx * 1.20, -0.66)]
+    strand(f'hair_side_{sx}', ds, [0.05, 0.07, 0.08, 0.085, 0.085, 0.085, 0.085, 0.10, 0.17, 0.30], [0.03, 0.05, 0.060, 0.062, 0.060, 0.056, 0.050, 0.040, 0.026, 0.004], 'hair2')
 N = 13
 for i in range(N):
     yaw = 1.50 + (2 * math.pi - 3.0) * i / (N - 1); m = 'hair' if i % 2 else 'hair2'
-    end = -0.74 - 0.10 * math.sin(i * 1.7)
-    ds = arc(CROWN, head_dir(yaw, 0.0), 6) + [head_dir(yaw + 0.03, -0.30), head_dir(yaw + 0.05, -0.55), head_dir(yaw + 0.07, end)]
-    strand(f'hair_back_{i}', ds, [0.05, 0.07, 0.08, 0.085, 0.09, 0.09, 0.10, 0.16, 0.30], [0.03, 0.055, 0.075, 0.085, 0.088, 0.086, 0.076, 0.054, 0.004], m, thick=0.38)
+    end = -0.52 - 0.12 * math.sin(i * 1.7)
+    ds = arc(CROWN, head_dir(yaw, 0.0), 6) + [head_dir(yaw + 0.03, -0.20), head_dir(yaw + 0.06, -0.38), head_dir(yaw + 0.09, end)]
+    strand(f'hair_back_{i}', ds, [0.05, 0.07, 0.082, 0.09, 0.094, 0.094, 0.098, 0.15, 0.24 + 0.07 * math.sin(i * 2.3)], [0.03, 0.055, 0.075, 0.085, 0.088, 0.084, 0.072, 0.050, 0.004], m, thick=0.40)
 top = on_head(CROWN, 1.08)
 for k, (dx, dy) in enumerate(((0.05, -0.03), (-0.035, -0.02))):
     tube(f'hair_tuft_{k}', subsurf=1, pts=[top, top + Vector((dx * 0.2, dy * 0.6, 0.035)), top + Vector((dx * 0.7, dy, 0.058)), top + Vector((dx * 1.5, dy, 0.052))], radii=[0.011, 0.010, 0.007, 0.001], material='hair2', seg=8, flat=0.6)

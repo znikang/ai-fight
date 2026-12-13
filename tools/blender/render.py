@@ -12,5 +12,7 @@ def shot(name, pos, look, rx=600, ry=800):
 views = sys.argv[sys.argv.index('--') + 1].split(',')
 if 'front' in views: shot('front', (0.9, -4.6, 1.0), (0, 0, 0.68))
 if 'face' in views: shot('face', (0.3, -1.7, 1.12), (0, 0, 1.06), 700, 700)
+if 'prof' in views: shot('prof', (2.2, -0.0, 1.10), (0, 0.0, 1.07), 700, 700)
+if 'q' in views: shot('q', (1.25, -1.35, 1.12), (0, 0, 1.06), 700, 700)
 if 'side' in views: shot('side', (4.6, -0.6, 0.95), (0, 0.03, 0.68))
 if 'back' in views: shot('back', (-1.7, 4.3, 1.05), (0, 0.03, 0.68))
