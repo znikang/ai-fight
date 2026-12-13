@@ -25,7 +25,7 @@ import java.util.Map;
  * App 內建的區網伺服器，行為和 server/server.mjs 完全相同：
  *   1. 把遊戲網頁（APK 裡的 assets）提供給這支手機的 WebView 和區網上其他裝置的瀏覽器。
  *   2. GET /info 回傳這支手機的區網位址，讓房主畫面產生 QR code。
- *   3. /ws 是 WebSocket：一位房主（role=host）和一位挑戰者（role=guest），
+ *   3. /ws 是 WebSocket：一位房主（role=host）和最多三位挑戰者（role=guest，編號 1 到 3）；規則見 server/server.mjs，
  *      伺服器只把一方送來的文字訊息原封不動轉給另一方。
  *
  * 只用 JDK 的類別，不依賴 Android，所以可以在電腦上直接用 java 執行來測試（見 main）。
@@ -41,7 +41,9 @@ public final class GameServer {
     private ServerSocket server;
     private volatile int port;
     private final Object lock = new Object();
-    private Peer host, guest;
+    private static final int MAX_GUESTS = 3;
+    private Peer host;
+    private final Peer[] guests = new Peer[MAX_GUESTS + 1];      // guests[1..3]
 
     public GameServer(Files files) { this.files = files; }
 
@@ -73,8 +75,8 @@ public final class GameServer {
         try { if (server != null) server.close(); } catch (IOException ignored) { }
         synchronized (lock) {
             if (host != null) host.close();
-            if (guest != null) guest.close();
-            host = null; guest = null;
+            for (int n = 1; n <= MAX_GUESTS; n++) { if (guests[n] != null) guests[n].close(); guests[n] = null; }
+            host = null;
         }
     }
 
@@ -107,9 +109,9 @@ public final class GameServer {
                 StringBuilder sb = new StringBuilder("{\"fight\":1,\"ips\":[");
                 List<String> ips = lanIps();
                 for (int i = 0; i < ips.size(); i++) sb.append(i > 0 ? "," : "").append('"').append(ips.get(i)).append('"');
-                boolean h, g;
-                synchronized (lock) { h = host != null; g = guest != null; }
-                sb.append("],\"port\":").append(port).append(",\"host\":").append(h).append(",\"guest\":").append(g).append('}');
+                boolean h; int g = 0;
+                synchronized (lock) { h = host != null; for (int n = 1; n <= MAX_GUESTS; n++) if (guests[n] != null) g++; }
+                sb.append("],\"port\":").append(port).append(",\"host\":").append(h).append(",\"guest\":").append(g > 0).append(",\"guests\":").append(g).append('}');
                 respond(out, 200, "application/json", sb.toString().getBytes(StandardCharsets.UTF_8));
                 sock.close();
                 return;
@@ -207,14 +209,24 @@ public final class GameServer {
                 + accept + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
         out.flush();
 
-        Peer me = new Peer(sock, out), other;
+        Peer me = new Peer(sock, out);
+        int id = 0;
         synchronized (lock) {
-            if (!isHost && host == null) { me.send("{\"t\":\"_nohost\"}"); me.close(); return; }
-            if (!isHost && guest != null) { me.send("{\"t\":\"_full\"}"); me.close(); return; }
-            if (isHost) { if (host != null) host.close(); host = me; other = guest; }   // 房主重新整理：新的連線取代舊的
-            else { guest = me; other = host; }
+            if (isHost) {
+                if (host != null) host.close();                // 房主重新整理：新的連線取代舊的
+                host = me;
+                for (int n = 1; n <= MAX_GUESTS; n++) if (guests[n] != null) {
+                    me.send("{\"t\":\"_peer\",\"on\":true,\"id\":" + n + "}"); guests[n].send("{\"t\":\"_peer\",\"on\":true}");
+                }
+            } else {
+                if (host == null) { me.send("{\"t\":\"_nohost\"}"); me.close(); return; }
+                for (int n = 1; n <= MAX_GUESTS && id == 0; n++) if (guests[n] == null) id = n;
+                if (id == 0) { me.send("{\"t\":\"_full\"}"); me.close(); return; }
+                guests[id] = me;
+                me.send("{\"t\":\"_you\",\"id\":" + id + "}"); me.send("{\"t\":\"_peer\",\"on\":true}");
+                host.send("{\"t\":\"_peer\",\"on\":true,\"id\":" + id + "}");
+            }
         }
-        if (other != null) { other.send("{\"t\":\"_peer\",\"on\":true}"); me.send("{\"t\":\"_peer\",\"on\":true}"); }
 
         try {
             ByteArrayOutputStream message = new ByteArrayOutputStream();
@@ -240,21 +252,30 @@ public final class GameServer {
                     if (fin) {
                         String text = message.toString("UTF-8");
                         message.reset();
-                        Peer to;
-                        synchronized (lock) { to = isHost ? guest : host; }
-                        if (to != null && text.startsWith("{")) to.send(text);
+                        if (text.startsWith("{")) {
+                            List<Peer> to = new ArrayList<>();
+                            synchronized (lock) {
+                                if (isHost) { for (int n = 1; n <= MAX_GUESTS; n++) if (guests[n] != null) to.add(guests[n]); }
+                                else if (host != null) to.add(host);
+                            }
+                            String out2 = isHost ? text : id + text;      // 挑戰者的訊息前面加上他的編號
+                            for (Peer p : to) p.send(out2);
+                        }
                     }
                 }
             }
         } catch (IOException ignored) {
         } finally {
-            Peer notify = null, drop = null;
+            List<Peer> drop = new ArrayList<>();
+            Peer tellHost = null;
             synchronized (lock) {
-                if (isHost && host == me) { host = null; notify = guest; drop = guest; guest = null; }
-                else if (!isHost && guest == me) { guest = null; notify = host; }
+                if (isHost && host == me) {
+                    host = null;
+                    for (int n = 1; n <= MAX_GUESTS; n++) if (guests[n] != null) { drop.add(guests[n]); guests[n] = null; }
+                } else if (!isHost && id > 0 && guests[id] == me) { guests[id] = null; tellHost = host; }
             }
-            if (notify != null) notify.send("{\"t\":\"_peer\",\"on\":false}");
-            if (drop != null) drop.close();        // 房主離開，房間關閉
+            if (tellHost != null) tellHost.send("{\"t\":\"_peer\",\"on\":false,\"id\":" + id + "}");
+            for (Peer p : drop) { p.send("{\"t\":\"_peer\",\"on\":false}"); p.close(); }   // 房主離開，房間關閉
             me.close();
         }
     }

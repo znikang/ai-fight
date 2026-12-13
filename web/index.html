@@ -33,6 +33,10 @@
     pointer-events: none; text-shadow: 0 1px 2px #000; }
   #log div { transition: opacity 0.6s; }
   #log .good { color: #a9e08f; } #log .bad { color: #ff9c8a; } #log .key { color: #f0d98a; font-weight: 600; }
+  #roster { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); display: none; gap: 6px; z-index: 3; margin-top: var(--st); }
+  #roster span { border: 2px solid; border-radius: 12px; padding: 2px 10px; font-size: 13px; font-weight: 700; background: rgba(0,0,0,0.45); white-space: nowrap; cursor: pointer; }
+  #roster span.tg { background: rgba(255,255,255,0.22); } #roster span.out { opacity: 0.4; text-decoration: line-through; }
+  body.inmenu #roster { display: none !important; }
   #banner { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); font-size: 22px; font-weight: 700;
     text-shadow: 0 2px 6px #000; text-align: center; pointer-events: none; white-space: pre-line; }
   @media (max-height: 620px) { body:not(.touch) #help { display: none; } }
@@ -70,6 +74,13 @@
   @media (max-height: 500px) {
     #menu .card { padding: 12px 18px; } #menu .card.two h1 { display: none; } #menu p { margin: 4px 0; font-size: 13px; } #menu button { padding: 9px 12px; margin-top: 6px; }
     #qr svg, #wifiQr svg, #menu .card.two #qr svg, #menu .card.two #wifiQr svg { width: min(36vh, 150px); height: min(36vh, 150px); }
+  }
+  @media (max-height: 500px) {             /* 手機橫放：開房畫面改成左邊 QR code、右邊名單與按鈕，才放得下 */
+    #menu .card.lobby { width: min(94vw, 680px); }
+    #menu .card.lobby h1, #menu .card.lobby #lobbyHint { display: none; }
+    #menu .card.lobby #menuLobby { display: grid; grid-template-columns: auto minmax(210px, 1fr); column-gap: 18px; align-items: center; }
+    #menu .card.lobby #lobbyQrs { grid-column: 1; grid-row: 1 / span 7; }
+    #menu .card.lobby #menuLobby > :not(#lobbyQrs):not(#lobbyHint) { grid-column: 2; }
   }
   #lobbyQrs { display: flex; gap: 18px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
   #lobbyQrs > div { flex: 0 1 auto; min-width: 0; }
@@ -153,6 +164,7 @@
 <div id="tele"><div id="teleRing"><div id="teleTxt"></div></div><div id="teleSub"></div></div>
 <div id="log"></div>
 <div id="banner"></div>
+<div id="roster"></div>
 <div id="foe" class="panel">
   <div class="title">敵人</div>
   <svg id="foeDoll" width="138" height="230" viewBox="0 0 60 100"></svg>
@@ -203,17 +215,18 @@
   <div id="menuMain">
     <p>沒有血條：削弱部位、製造破綻，再一擊終結。</p>
     <button id="mSolo" class="primary">單人練習</button>
-    <button id="mHost">開房對戰（1 對 1）</button>
+    <button id="mHost">開房對戰（最多 4 人）</button>
     <button id="mScan" hidden>掃 QR code 加入對戰</button>
     <button id="mStyle"></button>
     <div class="pick"><button id="mMePrev">◀</button><span id="mMe"></span><button id="mMeNext">▶</button></div>
     <div class="pick"><button id="mFoePrev">◀</button><span id="mFoe"></span><button id="mFoeNext">▶</button></div>
+    <div class="pick"><button id="mCountLess">－</button><span id="mCount"></span><button id="mCountMore">＋</button></div>
     <button id="mExit" hidden>離開遊戲</button>
     <p id="mNote"></p>
     <p style="font-size:11px;opacity:0.6">Sintel、Jay © Blender Studio（CC-BY）；其他寫實角色、動畫與武器取自 Mesh2Motion（CC0，作者 Quaternius、elbolilloduro、Kenney）；可愛角色 KayKit（CC0）</p>
   </div>
   <div id="menuLobby" hidden>
-    <p id="lobbyHint">請對手連上同一個 Wi-Fi，用 App 的「掃 QR code 加入對戰」掃這個 QR code；沒裝 App 也可以用手機相機掃，在瀏覽器裡玩。</p>
+    <p id="lobbyHint">請其他人（最多 3 位）連上同一個 Wi-Fi，用 App 的「掃 QR code 加入對戰」掃這個 QR code；沒裝 App 也可以用手機相機掃，在瀏覽器裡玩。</p>
     <div id="lobbyQrs">
       <div id="wifiBox" hidden>
         <div class="step">① 先掃這個連上熱點</div>
@@ -226,7 +239,9 @@
         <div id="lobbyUrl"></div>
       </div>
     </div>
-    <p id="lobbyState">等待對手加入…</p>
+    <p id="lobbyState">等待挑戰者加入…</p>
+    <div class="pick"><button id="mBotLess">－</button><span id="mBots">電腦：0</span><button id="mBotMore">＋</button></div>
+    <button id="mStart" class="primary" disabled>開始對戰</button>
     <button id="mHotspot" hidden>沒有 Wi-Fi？開手機熱點</button>
     <p id="hotspotState" style="margin:6px 0 0"></p>
     <button id="mBack">取消</button>
@@ -248,7 +263,7 @@
   <button id="bKick" class="tb">踢</button>
   <button id="bExec" class="tb">終結</button>
   <div id="sysBtns">
-    <button id="bLock">鎖定</button><button id="bNext">下一個</button><button id="bRest">休息</button><button id="bReset">重來</button><button id="bMoves">招式</button><button id="bQuit">離開</button>
+    <button id="bTarget">換目標</button><button id="bLock">鎖定</button><button id="bNext">下一個</button><button id="bRest">休息</button><button id="bReset">重來</button><button id="bMoves">招式</button><button id="bQuit">離開</button>
   </div>
 </div>
 
@@ -423,11 +438,16 @@ function addOutline(o) {
 // 連線狀態。mode：solo 單人、host 房主（負責計算戰鬥）、guest 挑戰者（只送操作、收畫面狀態）
 // ---------------------------------------------------------------------
 const NET = { mode: 'solo', ws: null, server: false, peer: false, rec: false, ev: [], acc: 0, round: 0, lastKey: '', loading: false,
-  chars: ['', ''], guestChar: '', helloTimer: 0,
-  remote: { mx: 0, mz: 0, block: false, sprint: false, q: [] } };
+  myId: 1,                 // 挑戰者：伺服器給的編號（1 到 3）
+  chars: ['', ''], who: [0, 1],   // 挑戰者：這一場每個位置的角色，以及由誰操作（0 房主、1–3 挑戰者編號、-1 電腦）
+  guests: {}, bots: 0, roster: [], starting: false, helloTimer: 0,   // 房主：已連上的挑戰者、要加幾個電腦、這一場的名單
+  rem: {} };               // 房主：每位挑戰者最新的操作，用編號查
+const newRemote = () => ({ mx: 0, mz: 0, block: false, sprint: false, tg: -1, q: [] });
 NET.send = o => { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); };
-let F = [];                      // F[0] 是房主的角色，F[1] 是另一方；訊息裡用 §0 / §1 代表，顯示時才換成「你」或「對手」
-const labelOf = i => (F[i] === player ? '你' : NET.mode === 'solo' ? '敵人' : '對手');
+const MAX_FIGHTERS = 4;
+const SLOT = [{ name: '藍', hex: 0x4aa3ff, css: '#7dbdff' }, { name: '紅', hex: 0xff5a4a, css: '#ff8d80' }, { name: '黃', hex: 0xffd84a, css: '#ffe27a' }, { name: '綠', hex: 0x6fd36f, css: '#9be29b' }];
+let F = [];                      // 場上所有角色，F[0] 是房主；訊息裡用 §0–§3 代表，顯示時才換成「你」「對手」或顏色
+const labelOf = i => (F[i] === player ? '你' : F.length <= 2 ? (NET.mode === 'solo' ? '敵人' : '對手') : SLOT[i].name + '方');
 const r3 = v => Math.round(v * 1000) / 1000;
 
 // ---------------------------------------------------------------------
@@ -459,7 +479,7 @@ let freeze = 0, slow = 0, shake = 0, hurt = 0;
 function hitStop(t) { freeze = Math.max(freeze, t); }
 function addShake(a) { if (NET.rec) NET.ev.push(['sh', a]); shake = Math.min(0.6, shake + a); }
 function hurtFx(f, v) { if (NET.rec) NET.ev.push(['hu', f.idx, v]); if (f === player) hurt = v; }
-function teleFx(f, type) { if (NET.rec) NET.ev.push(['te', f.idx, type]); if (f !== player) SFX.telegraph(type); }
+function teleFx(f, type, tg) { if (NET.rec) NET.ev.push(['te', f.idx, type, tg ? tg.idx : -1]); if (f !== player && tg === player) SFX.telegraph(type); }   // 只有衝著自己來的才響
 function buzz(ms) { if (NET.rec) NET.ev.push(['bz', ms]); try { if (navigator.vibrate) navigator.vibrate(ms); } catch (err) { /* 不支援震動 */ } }
 // 浮動文字：在角色身上跳出狀態
 const floatsEl = document.getElementById('floats'), floats = [];
@@ -557,7 +577,7 @@ function clearEffects() {
 const logEl = document.getElementById('log');
 function say(text, cls = '') {
   if (NET.rec) NET.ev.push(['say', text, cls]);
-  text = String(text).replace(/§(\d)/g, (m, i) => labelOf(+i));
+  text = String(text).replace(/§(\d)/g, (m, i) => (F[+i] ? labelOf(+i) : '某人'));
   const d = document.createElement('div');
   d.textContent = text; d.className = cls;
   logEl.appendChild(d);
@@ -757,6 +777,9 @@ class Fighter {
     if (!ASSETS[STYLE].models[kind]) kind = STYLE_DEFS[STYLE].defaults.find(id => ASSETS[STYLE].models[id]);   // 還沒載入就用預設角色
     this.isPlayer = isPlayer; this.kind = kind; this.isAI = isAI; this.idx = idx;
     this.label = '§' + idx;
+    this.owner = isPlayer ? 0 : isAI ? -1 : 1;      // 誰在操作：0 房主、1–3 挑戰者、-1 電腦
+    this.foe = null;                                // 目前對付的人
+    this.ai = { cool: 1.2, mode: 'fight', seenAtk: null, wantBlock: false, strafe: 1, strafeT: 0, pickT: 0 };
     const S = STYLE_DEFS[STYLE], A = ASSETS[STYLE];
     this.S = S; this.A = A; this.style = STYLE;
     if (S.chars[kind] && S.chars[kind].ownHead) {
@@ -911,7 +934,7 @@ class Fighter {
     this.setState('attack');
     this.atk = { type, part, target, wind, recover: A.recover, power, hitDone: false, swung: false, anim, range, arc, lunge, special };
     if (tag) floatText(this, 'head', tag, this.isPlayer ? '#9fd0ff' : '#ffb3a6');
-    teleFx(this, type);
+    teleFx(this, type, target);
     return true;
   }
   // 輕攻擊出手前按住不放，轉成重攻擊
@@ -1177,6 +1200,7 @@ class Fighter {
 const LV_COLOR = ['#ffffff', '#e6c94b', '#ff9a3c', '#ff5040'];
 function resolveHit(a, d, atk) {
   if (!d || d.dead) return;
+  d.lastHitBy = a; d.lastHitT = performance.now();
   const who = a.label, whom = d.label;
   // 閃避成功：對手收招變長，自己回一點體力，接下來的輕攻擊變成閃身斬
   const dodged = () => {
@@ -1282,39 +1306,95 @@ function kill(d, a, part, heavy, exec) {
 // 對戰雙方
 // ---------------------------------------------------------------------
 let player, enemy, enemyCount = 0;
-const ai = { cool: 1.2, mode: 'fight', seenAtk: null, wantBlock: false, strafe: 1, strafeT: 0 };
-function spawnEnemy() {
-  if (enemy) enemy.dispose();
-  enemy = new Fighter(false, PICK[STYLE][1], true, 1); F = [player, enemy];
-  const a = player ? player.yaw : 0;
-  let ex = (player ? player.x : 0) + Math.sin(a) * 8, ez = (player ? player.z : -4) + Math.cos(a) * 8;
-  const r = Math.hypot(ex, ez);
-  if (r > CFG.arenaR - 2) { ex = -ex / r * 5; ez = -ez / r * 5; }
-  enemy.root.position.set(ex, 0, ez);
-  enemy.yaw = Math.atan2(player.x - ex, player.z - ez);
-  Object.assign(ai, { cool: 1.2, mode: 'fight', seenAtk: null, wantBlock: false });
-  enemyCount++;
+let spec = null;                 // 自己被淘汰後正在看的人
+let SOLO_N = 1;                  // 單人練習的對手數量
+try { SOLO_N = clamp(parseInt(localStorage.getItem('aifight.soloN'), 10) || 1, 1, MAX_FIGHTERS - 1); } catch (err) { /* 用預設值 */ }
+const multi = () => F.length > 2;
+const aliveList = () => F.filter(f => !f.dead);
+const matchOver = () => (NET.mode !== 'solo' || multi()) && aliveList().length <= 1;
+function nearestFoe(f) {
+  let best = null, bd = 1e9;
+  for (const o of F) { if (o === f || o.dead) continue; const d = f.distTo(o); if (d < bd) { bd = d; best = o; } }
+  return best;
+}
+// 已經載入、可以直接上場的角色
+const loadedChars = () => Object.keys(STYLE_DEFS[STYLE].chars).filter(id => ASSETS[STYLE].models[id]);
+function botKind(i) {
+  if (i === 0) return PICK[STYLE][1];
+  const ids = loadedChars(); return ids.length ? ids[Math.floor(Math.random() * ids.length)] : PICK[STYLE][1];
+}
+function addFighter(isPlayer, kind, owner, idx) {
+  const f = new Fighter(isPlayer, kind, owner < 0, idx);
+  f.owner = owner; F[idx] = f;
+  return f;
+}
+// 所有人圍成一圈面向中央；兩個人時就是面對面
+function placeAll() {
+  const n = F.length, R = n <= 2 ? 4 : 5.5;
+  F.forEach((f, i) => { const a = Math.PI + i * 2 * Math.PI / n; f.root.position.set(Math.sin(a) * R, 0, Math.cos(a) * R); f.yaw = a + Math.PI; });
+  for (const f of F) {                           // 多人時腳下有一圈代表顏色
+    if (n <= 2) continue;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.60, 32), new THREE.MeshBasicMaterial({ color: SLOT[f.idx].hex, transparent: true, opacity: 0.85, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; f.root.add(ring); f.ring = ring;
+  }
+}
+// 自己的目標：原本的還活著就不動，否則換成最近還活著的人；自己被淘汰後改成觀戰
+function retarget() {
+  if (!enemy || enemy === player || !F.includes(enemy) || enemy.dead) {
+    const n = nearestFoe(player);
+    if (n) enemy = n; else if (!enemy || enemy === player || !F.includes(enemy)) enemy = F.find(f => f !== player);
+  }
+  player.foe = enemy;
+  if (player.dead && multi()) { if (!spec || spec.dead || !F.includes(spec)) spec = F.find(f => !f.dead && f !== player) || null; }
+  else spec = null;
+}
+function actTarget() {                           // 換一個人打；被淘汰後是換一個人看
+  if (!multi()) return;
+  const cur = player.dead ? spec : enemy, list = F.filter(f => f !== player && !f.dead);
+  if (!list.length) return;
+  const next = list[(list.indexOf(cur) + 1) % list.length];
+  if (player.dead) spec = next; else { enemy = next; player.foe = next; }
+  say((player.dead ? '觀看' : '目標：') + labelOf(next.idx));
+}
+function spawnEnemy() {                          // 單人：把倒下的對手換成新的
+  for (const f of F.slice()) {
+    if (f === player || !(f.dead || f.state === 'dying')) continue;
+    f.dispose();
+    const e = addFighter(false, botKind(f.idx - 1), -1, f.idx);
+    const a = player.yaw + (f.idx - 1) * 0.9;
+    let ex = player.x + Math.sin(a) * 8, ez = player.z + Math.cos(a) * 8;
+    const r = Math.hypot(ex, ez);
+    if (r > CFG.arenaR - 2) { ex = -ex / r * 5; ez = -ez / r * 5; }
+    e.root.position.set(ex, 0, ez); e.yaw = Math.atan2(player.x - ex, player.z - ez);
+    if (f === enemy) enemy = e;
+    enemyCount++;
+  }
   say(`第 ${enemyCount} 個敵人上場`);
 }
-function resetAll() {
+// 重新開始一場。名單來源：挑戰者聽房主的、房主用開房時排好的、單人用自己選的角色加電腦
+function resetAll(soloN = SOLO_N) {
   clearEffects();
-  if (player) player.dispose();
-  if (enemy) { enemy.dispose(); enemy = null; }
+  for (const f of F) if (f) f.dispose();
+  F = []; enemy = null; spec = null;
   enemyCount = 0; camInit = false; freeze = slow = shake = hurt = 0; buffered = null;
-  NET.remote.q.length = 0; NET.remote.mx = NET.remote.mz = 0; NET.remote.block = NET.remote.sprint = false;
-  if (NET.mode === 'guest') {                  // 挑戰者：自己是 F[1]，房主是 F[0]，角色由房主的狀態決定
-    player = new Fighter(true, NET.chars[1], false, 1); enemy = new Fighter(false, NET.chars[0], false, 0); F = [enemy, player];
-    player.root.position.set(0, 0, 4); player.yaw = Math.PI; enemy.root.position.set(0, 0, -4); enemy.yaw = 0;
-    camYaw = Math.PI + CFG.camLockOffset;
-    return;
-  }
-  player = new Fighter(true, PICK[STYLE][0], false, 0);
-  player.root.position.set(0, 0, -4); player.yaw = 0; camYaw = CFG.camLockOffset;
-  if (NET.mode === 'host') {
-    enemy = new Fighter(false, NET.guestChar, false, 1); F = [player, enemy];
-    enemy.root.position.set(0, 0, 4); enemy.yaw = Math.PI;
+  for (const id in NET.rem) Object.assign(NET.rem[id], newRemote());
+  let me = 0;
+  if (NET.mode === 'guest') {
+    me = Math.max(0, NET.who.indexOf(NET.myId));
+    NET.chars.forEach((kind, i) => addFighter(i === me, kind, NET.who[i] < 0 ? -1 : NET.who[i], i));
+    for (const f of F) f.isAI = false;           // 挑戰者這邊不計算任何人的行動，全部照房主送來的狀態
+  } else if (NET.mode === 'host') {
+    NET.roster.forEach((r, i) => addFighter(i === 0, r.kind, r.owner, i));
     say('對戰開始', 'key');
-  } else spawnEnemy();
+  } else {
+    addFighter(true, PICK[STYLE][0], 0, 0);
+    for (let i = 0; i < soloN; i++) addFighter(false, botKind(i), -1, i + 1);
+    enemyCount = soloN;
+  }
+  player = F[me];
+  placeAll();
+  camYaw = player.yaw + CFG.camLockOffset;
+  retarget();
 }
 
 // ---------------------------------------------------------------------
@@ -1334,29 +1414,29 @@ function actDodge(fromBuffer = false) {
   return ok;
 }
 function actExecute() {
-  if (NET.mode === 'guest') { NET.send({ t: 'act', k: 'exec' }); return; }
+  if (NET.mode === 'guest') { NET.send({ t: 'act', k: 'exec', tg: enemy.idx }); return; }
   if (!player.startExecute(enemy) && enemy.state === 'dying' && !enemy.dead) say('太遠了，靠近一點再終結');
 }
 function actLock() { lockOn = !lockOn; say(lockOn ? '鎖定敵人' : '解除鎖定'); }
-function actRestart() {                       // 單人：全部重來；對戰：再來一場
+function actRestart() {                       // 單人：全部重來；對戰：再來一場（由房主開，新加入的人這時候上場）
   if (NET.mode === 'guest') { NET.send({ t: 'act', k: 'rematch' }); say('已向房主要求再來一場'); return; }
-  if (NET.mode === 'host') NET.round++;
+  if (NET.mode === 'host') { startMatch(); return; }
   resetAll();
 }
 function actNext() {
-  if (NET.mode !== 'solo') return;
+  if (NET.mode !== 'solo' || multi()) return;
   if (enemy.dead || enemy.state === 'dying') { if (!enemy.dead) say('你放過了敵人'); spawnEnemy(); }
   else say('敵人還能戰鬥');
 }
 function actRest() {
-  if (player.dead || NET.mode !== 'solo') return;
+  if (player.dead || NET.mode !== 'solo' || multi()) return;
   if (enemy.dead || enemy.state === 'dying') { player.initState(); say('休息完畢，傷勢與疲勞已恢復', 'good'); }
   else say('戰鬥中無法休息');
 }
 
 function playerAttack(type, fromBuffer = false) {
   const p = player; if (p.dead) return false;
-  if (NET.mode === 'guest') { NET.send({ t: 'act', k: type, part: PART_KEYS[sel] }); return true; }
+  if (NET.mode === 'guest') { NET.send({ t: 'act', k: type, part: PART_KEYS[sel], tg: enemy.idx }); return true; }
   const oldYaw = p.yaw;
   if (!enemy.dead && (lockOn || p.distTo(enemy) < 4.5)) p.yaw = Math.atan2(enemy.x - p.x, enemy.z - p.z);
   else p.yaw = camYaw;
@@ -1393,6 +1473,7 @@ window.addEventListener('keydown', e => {
     case 'KeyM': muted = !muted; say(muted ? '已靜音' : '音效開啟'); break;
     case 'KeyF': actExecute(); break;
     case 'Tab': actLock(); break;
+    case 'KeyT': actTarget(); break;
     case 'KeyQ': sel = (sel + PART_KEYS.length - 1) % PART_KEYS.length; break;
     case 'KeyE': sel = (sel + 1) % PART_KEYS.length; break;
     case 'KeyR': actRestart(); break;
@@ -1489,6 +1570,7 @@ window.addEventListener('touchstart', () => document.body.classList.add('touch')
   tap('bMoves', () => help.classList.toggle('show'));
   help.addEventListener('pointerdown', () => help.classList.remove('show'));
   tap('bExec', () => actExecute());
+  tap('bTarget', () => actTarget());
   tap('bLock', () => actLock()); tap('bNext', () => actNext()); tap('bRest', () => actRest()); tap('bReset', () => actRestart());
   const bb = $('bBlock');
   bb.addEventListener('pointerdown', e => {
@@ -1521,15 +1603,16 @@ function controlPlayer(dt) {
     else if (moving && p.state !== 'attack') p.yaw = turnToward(p.yaw, Math.atan2(dx, dz), 10 * dt);
   }
 }
-// 房主端：把挑戰者送來的操作套用到對方角色上（規則和本機玩家完全相同）
+// 房主端：把挑戰者送來的操作套用到他的角色上（規則和本機玩家完全相同）
 const ACTS = ['light', 'heavy', 'kick', 'dodge', 'exec', 'up', 'rematch'];
 function doRemoteAct(f, o, a) {
   switch (a.k) {
     case 'dodge': return f.startDodge(a.dx, a.dz);
-    case 'exec': f.startExecute(o); return true;
+    case 'exec': if (o) f.startExecute(o); return true;
     case 'up': f.upgradeHeavy(); return true;
-    case 'rematch': if (player.dead || enemy.dead) { NET.round++; resetAll(); } return true;
+    case 'rematch': if (matchOver()) startMatch(); return true;
     default: {
+      if (!o) return true;
       let t = a.k; const opt = {};
       if (t === 'light' && f.state === 'block' && f.hasShield()) t = 'bash';
       else if (t === 'light' && f.sprinting) opt.dash = true;
@@ -1541,15 +1624,19 @@ function doRemoteAct(f, o, a) {
     }
   }
 }
-function controlRemote(dt) {
-  const f = enemy, o = player, r = NET.remote;
+function controlRemote(f, dt) {
+  const r = NET.rem[f.owner]; if (!r) return;
+  const list = F;
+  const pick = F[r.tg];                                  // 挑戰者自己選的目標；沒選或已經倒下就找最近的
+  const o = pick && pick !== f && !pick.dead ? pick : (f.foe && !f.foe.dead && f.foe !== f ? f.foe : nearestFoe(f));
+  f.foe = o || null;
   f.moveAmt = 0;
   if (f.dead) { r.q = r.q.filter(a => a.k === 'rematch'); if (r.q.length) doRemoteAct(f, o, r.q.shift()); return; }
   while (r.q.length) {                                   // 指令預存：一能動就執行，過期就丟掉
     const a = r.q[0];
     if (performance.now() - a.at > CFG.attack.buffer * 1000) { r.q.shift(); continue; }
     if (doRemoteAct(f, o, a)) r.q.shift(); else break;
-    if (f !== enemy) return;                             // 再來一場時角色已重建
+    if (F !== list) return;                              // 再來一場時角色已重建
   }
   f.sprinting = false;
   if (f.state === 'idle' && r.block && f.canBlock()) f.setState('block');
@@ -1557,7 +1644,7 @@ function controlRemote(dt) {
   let dx = r.mx, dz = r.mz; const len = Math.hypot(dx, dz);
   if (len > 1) { dx /= len; dz /= len; }
   if (len > 0.15 && (f.state === 'idle' || f.state === 'block' || f.state === 'attack')) f.move(dx, dz, dt, r.sprint);
-  if (!o.dead && (f.state === 'idle' || f.state === 'block' || (f.state === 'attack' && f.stateT < f.atk.wind * CFG.attack.commitAt))) {
+  if (o && !o.dead && (f.state === 'idle' || f.state === 'block' || (f.state === 'attack' && f.stateT < f.atk.wind * CFG.attack.commitAt))) {
     f.yaw = turnToward(f.yaw, Math.atan2(o.x - f.x, o.z - f.z), 10 * dt);
   }
 }
@@ -1568,9 +1655,23 @@ function pickPart() {
   for (const k of PART_KEYS) { r -= w[k]; if (r <= 0) return k; }
   return 'torso';
 }
-function controlEnemy(dt) {
-  const e = enemy, p = player; e.moveAmt = 0;
+// 電腦挑對手：有人正要打到自己就先對付他；否則每隔幾秒重新挑，剛打過自己的人優先，不然找最近的
+function aiTarget(e, dt) {
+  const A = e.ai; A.pickT -= dt;
+  const threat = F.find(o => o !== e && !o.dead && o.state === 'attack' && o.atk && !o.atk.hitDone && o.atk.target === e && e.distTo(o) < CFG.attack.range + 0.8);
+  if (threat) { e.foe = threat; A.pickT = 1.5; }
+  else if (!e.foe || e.foe.dead || e.foe === e || !F.includes(e.foe) || A.pickT <= 0) {
+    A.pickT = rand(2, 4);
+    const h = e.lastHitBy;
+    e.foe = h && h !== e && !h.dead && F.includes(h) && performance.now() - e.lastHitT < 4000 ? h : nearestFoe(e);
+  }
+  return e.foe;
+}
+function controlAI(e, dt) {
+  const ai = e.ai; e.moveAmt = 0;
   if (e.dead || e.state === 'dying') return;
+  const p = aiTarget(e, dt);
+  if (!p) { if (e.state === 'block') e.setState('idle'); return; }
   const dx = p.x - e.x, dz = p.z - e.z, dist = Math.hypot(dx, dz) || 1e-6;
   const ux = dx / dist, uz = dz / dist;
   if (e.state === 'idle' || e.state === 'block' || (e.state === 'attack' && e.stateT < e.atk.wind * CFG.attack.commitAt)) {
@@ -1580,7 +1681,7 @@ function controlEnemy(dt) {
   const unblock = () => { if (e.state === 'block') e.setState('idle'); };
   if (p.dead) { unblock(); return; }
   if (!e.hasWeapon) { unblock(); e.move(-ux, -uz, dt, false); return; }          // 沒武器：逃跑
-  if (p.state === 'dying') {                                                      // 處決瀕死的玩家
+  if (p.state === 'dying') {                                                      // 處決瀕死的對手
     unblock();
     if (dist > 1.7) e.move(ux, uz, dt, false); else e.startExecute(p);
     return;
@@ -1588,8 +1689,8 @@ function controlEnemy(dt) {
   const cap = e.staCap;
   if (ai.mode === 'fight' && e.stamina < cap * 0.22) ai.mode = 'recover';
   if (ai.mode === 'recover' && e.stamina > cap * 0.65) ai.mode = 'fight';
-  // 對玩家的出手做反應
-  const incoming = p.state === 'attack' && p.atk && !p.atk.hitDone && dist < CFG.attack.range + 0.6;
+  // 對衝著自己來的出手做反應
+  const incoming = p.state === 'attack' && p.atk && !p.atk.hitDone && p.atk.target === e && dist < CFG.attack.range + 0.6;
   if (incoming) {
     if (ai.seenAtk !== p.atk) {
       ai.seenAtk = p.atk;
@@ -1612,16 +1713,20 @@ function controlEnemy(dt) {
   if (e.startAttack(type, part, p)) next();
 }
 function constrain() {
-  for (const f of [player, enemy]) {
-    const r = Math.hypot(f.x, f.z), max = CFG.arenaR - 0.5;
+  const max = CFG.arenaR - 0.5, min = 1.2;
+  for (const f of F) {
+    const r = Math.hypot(f.x, f.z);
     if (r > max) { f.root.position.x *= max / r; f.root.position.z *= max / r; }
   }
-  if (player.dead || enemy.dead) return;
-  const dx = enemy.x - player.x, dz = enemy.z - player.z, d = Math.hypot(dx, dz), min = 1.2;
-  if (d < min && d > 1e-4) {
-    const push = (min - d) / 2;
-    player.root.position.x -= dx / d * push; player.root.position.z -= dz / d * push;
-    enemy.root.position.x += dx / d * push; enemy.root.position.z += dz / d * push;
+  for (let i = 0; i < F.length; i++) for (let j = i + 1; j < F.length; j++) {     // 活著的人彼此不重疊
+    const a = F[i], b = F[j];
+    if (a.dead || b.dead) continue;
+    const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+    if (d < min && d > 1e-4) {
+      const push = (min - d) / 2;
+      a.root.position.x -= dx / d * push; a.root.position.z -= dz / d * push;
+      b.root.position.x += dx / d * push; b.root.position.z += dz / d * push;
+    }
   }
 }
 
@@ -1661,6 +1766,8 @@ function makeDoll(svg, mirror, onPick) {
 const updFoeDoll = makeDoll(document.getElementById('foeDoll'), true, k => { sel = PART_KEYS.indexOf(k); });
 const updMeDoll = makeDoll(document.getElementById('meDoll'), false);
 const barFill = document.getElementById('barFill'), barLost = document.getElementById('barLost');
+const bTarget = document.getElementById('bTarget'), rosterEl = document.getElementById('roster'), foeTitle = document.querySelector('#foe .title');
+let rosterKey = '';
 const bExec = document.getElementById('bExec'), bNext = document.getElementById('bNext'), bRest = document.getElementById('bRest'), bLock = document.getElementById('bLock');
 const tele = document.getElementById('tele'), teleRing = document.getElementById('teleRing'), teleTxt = document.getElementById('teleTxt'), teleSub = document.getElementById('teleSub');
 const staText = document.getElementById('staText'), aimEl = document.getElementById('aim'), banner = document.getElementById('banner');
@@ -1671,13 +1778,19 @@ scene.add(marker);
 function updateHud() {
   const S = CFG.stamina, p = player, e = enemy;
   updFoeDoll(e.parts, PART_KEYS[sel]);
-  // 敵人出招預警：頭上的圓環轉滿一圈時命中，顏色代表招式，並標出瞄準你的哪個部位
-  const ea = e.atk; let aimedAtMe = null;
-  if (!e.dead && !p.dead && e.state === 'attack' && ea && !ea.hitDone) {
-    const prog = clamp(e.stateT / ea.wind, 0, 1), left = ea.wind - e.stateT;
+  // 出招預警：衝著自己來的招式裡最快打到的那一個。頭上的圓環轉滿一圈時命中，顏色代表招式，並標出瞄準你的哪個部位
+  let atkr = null, soon = 1e9, aimedAtMe = null;
+  if (!p.dead) for (const f of F) {
+    const a = f.atk;
+    if (f === p || f.dead || f.state !== 'attack' || !a || a.hitDone) continue;
+    if (a.target ? a.target !== p : F[a.tg] !== p) continue;
+    if (a.wind - f.stateT < soon) { soon = a.wind - f.stateT; atkr = f; }
+  }
+  if (atkr) {
+    const ea = atkr.atk, prog = clamp(atkr.stateT / ea.wind, 0, 1), left = ea.wind - atkr.stateT;
     const col = ea.special ? '#c09bff' : ea.type === 'heavy' ? '#ff5040' : '#ffd84a';
     const parryNow = !ea.special && left <= CFG.fx.parryWindow;
-    projV.set(e.x, 2.05, e.z).project(camera);
+    projV.set(atkr.x, 2.05, atkr.z).project(camera);
     const x = (projV.x * 0.5 + 0.5) * window.innerWidth, y = (-projV.y * 0.5 + 0.5) * window.innerHeight;
     tele.style.display = projV.z > 1 ? 'none' : 'block';
     tele.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
@@ -1696,10 +1809,12 @@ function updateHud() {
   aimEl.innerHTML = `瞄準：<b>${CFG.parts[PART_KEYS[sel]].name}</b>${lockOn ? '' : '（未鎖定）'}`;
   const tc = isTouch();
   let msg = '';
-  const net = NET.mode !== 'solo';
-  if (net && p.dead) msg = tc ? '你輸了\n點上方「重來」再戰' : '你輸了\n按 R 再來一場';
-  else if (net && e.dead) msg = tc ? '你贏了\n點上方「重來」再戰' : '你贏了\n按 R 再來一場';
-  else if (net && e.state === 'dying') msg = p.distTo(e) < 2.1 ? (tc ? '點「終結」' : '按 F 終結') : '對手瀕死\n靠近後終結';
+  const net = NET.mode !== 'solo', many = multi(), again = tc ? '點上方「重來」再戰' : '按 R 再來一場';
+  if (matchOver()) {                                   // 對戰或多人：剩下一個人就分出勝負
+    const w = aliveList()[0];
+    msg = (w === p ? '你贏了' : w ? (many ? labelOf(w.idx) + '獲勝' : '你輸了') : '全員倒下') + '\n' + again;
+  } else if (many && p.dead) msg = '你被淘汰了，觀戰中\n' + (tc ? '點「換目標」換一個人看' : '按 T 換一個人看');
+  else if ((net || many) && e.state === 'dying') msg = p.distTo(e) < 2.1 ? (tc ? '點「終結」' : '按 F 終結') : labelOf(e.idx) + '瀕死\n靠近後終結';
   else if (p.dead) msg = tc ? '你死了\n點上方「重來」' : '你死了\n按 R 重新開始';
   else if (e.dead) msg = tc ? '敵人已死\n點「下一個」迎戰，或先「休息」' : '敵人已死\n按 N 迎戰下一個敵人，按 H 先休息治療';
   else if (p.state === 'dying') msg = '你已瀕死，無法行動';
@@ -1711,9 +1826,23 @@ function updateHud() {
   if (tc) {
     const over = e.dead || e.state === 'dying';
     bExec.style.display = !e.dead && e.state === 'dying' && !p.dead ? '' : 'none';
-    bNext.style.display = over && !p.dead && !net ? '' : 'none';
-    bRest.style.display = over && !p.dead && !net ? '' : 'none';
+    bNext.style.display = over && !p.dead && !net && !many ? '' : 'none';
+    bRest.style.display = over && !p.dead && !net && !many ? '' : 'none';
+    bTarget.style.display = many ? '' : 'none';
     bLock.textContent = lockOn ? '鎖定中' : '未鎖定';
+  }
+  // 多人：上方一排名牌，看得出誰還在、自己正對著誰；點名牌可以直接換目標
+  const key = many ? F.map(f => f.idx + (f.dead ? 'x' : f.state === 'dying' ? 'd' : '') + (f === p ? 'm' : '') + (f === (p.dead ? spec : e) ? 't' : '')).join('|') : '';
+  if (key !== rosterKey) {
+    rosterKey = key; rosterEl.textContent = ''; rosterEl.style.display = many ? 'flex' : 'none';
+    if (many) for (const f of F) {
+      const c = document.createElement('span'); c.textContent = (f === p ? '你' : SLOT[f.idx].name) + (f.dead ? ' ✕' : f.state === 'dying' ? ' 瀕死' : '');
+      c.style.borderColor = SLOT[f.idx].css; c.style.color = SLOT[f.idx].css;
+      c.className = (f.dead ? 'out ' : '') + (f === (p.dead ? spec : e) ? 'tg' : '');
+      if (f !== p && !f.dead) c.addEventListener('pointerdown', ev => { ev.preventDefault(); if (p.dead) spec = f; else { enemy = f; p.foe = f; } });
+      rosterEl.appendChild(c);
+    }
+    foeTitle.textContent = many ? labelOf(e.idx) : '敵人'; foeTitle.style.color = many ? SLOT[e.idx].css : '';
   }
   marker.visible = !e.dead && e.isOpen();
   if (marker.visible) {
@@ -1727,22 +1856,24 @@ const hurtEl = document.getElementById('hurt');
 // 瞄準部位發亮、受擊部位閃白
 function applyGlow(raw) {
   const pulse = 0.07 + Math.sin(performance.now() / 160) * 0.04;
-  for (const f of [player, enemy]) for (const k of PART_KEYS) {
+  for (const f of F) for (const k of PART_KEYS) {
     if (f.flash[k] > 0) f.flash[k] -= raw;
     const w = f.flash[k] > 0 ? Math.min(1, f.flash[k] / 0.16) * 0.85 : 0;
-    const aim = f === enemy && !enemy.dead && k === PART_KEYS[sel] ? pulse : 0;
+    const aim = f === enemy && !enemy.dead && !player.dead && k === PART_KEYS[sel] ? pulse : 0;
     for (const pm of f.partMats[k]) if (pm.m.emissive) pm.m.emissive.setRGB(w + aim, w + aim * 0.85, w);
   }
-  // 敵人預備出招時武器發紅光
-  const ea = enemy.atk, wm = enemy.weaponMat;
-  if (wm) { const g = !enemy.dead && enemy.state === 'attack' && ea && !ea.hitDone ? clamp(enemy.stateT / ea.wind, 0, 1) : 0; wm.emissive.setRGB(g * 1.2, g * 0.15, g * 0.05); }
+  // 別人預備出招時武器發紅光
+  for (const f of F) {
+    const ea = f.atk, wm = f.weaponMat; if (!wm || f === player) continue;
+    const g = !f.dead && f.state === 'attack' && ea && !ea.hitDone ? clamp(f.stateT / ea.wind, 0, 1) : 0; wm.emissive.setRGB(g * 1.2, g * 0.15, g * 0.05);
+  }
   if (hurt > 0) hurt = Math.max(0, hurt - raw * 1.6);
   hurtEl.style.opacity = hurt;
 }
 const camPos = new THREE.Vector3(); let camInit = false;
 function updateCamera(dt, raw) {
-  const p = player;
-  if (lockOn && !enemy.dead) camYaw = turnToward(camYaw, Math.atan2(enemy.x - p.x, enemy.z - p.z) + CFG.camLockOffset, 5 * dt);
+  const p = spec || player, tg = spec ? spec.foe : enemy;          // 被淘汰後鏡頭跟著正在看的人
+  if (lockOn && tg && tg !== p && !tg.dead) camYaw = turnToward(camYaw, Math.atan2(tg.x - p.x, tg.z - p.z) + CFG.camLockOffset, 5 * dt);
   else { if (keys.ArrowLeft) camYaw += 2.2 * dt; if (keys.ArrowRight) camYaw -= 2.2 * dt; }
   if (keys.ArrowUp) camPitch = clamp(camPitch + dt, 0.05, 1.0);
   if (keys.ArrowDown) camPitch = clamp(camPitch - dt, 0.05, 1.0);
@@ -1761,13 +1892,19 @@ function updateCamera(dt, raw) {
 // 主迴圈
 // ---------------------------------------------------------------------
 function step(dt, raw = dt) {
+  retarget();
   controlPlayer(dt);
-  player.update(dt);
-  if (NET.mode === 'host') controlRemote(dt); else controlEnemy(dt);
-  enemy.update(dt);
+  const list = F;
+  for (const f of list) {
+    if (f === player) continue;
+    if (NET.mode === 'host' && f.owner > 0) controlRemote(f, dt); else controlAI(f, dt);
+    if (F !== list) return;                              // 有人要求再來一場，角色已經重建
+  }
+  for (const f of F) f.update(dt);
   constrain();
   updateEffects(dt);
-  player.pose(dt); enemy.pose(dt);
+  for (const f of F) f.pose(dt);
+  retarget();
   updateCamera(dt, raw);
   updateHud();
   applyGlow(raw);
@@ -1779,7 +1916,8 @@ function snapFighter(f) {
   const a = f.atk;
   return { x: r3(f.x), z: r3(f.z), yaw: r3(f.yaw), st: f.state, t: r3(f.stateT), d: r3(f.stateDur),
     sta: r3(f.stamina), max: r3(f.maxStamina), lv: PART_KEYS.map(k => f.parts[k].level + (f.parts[k].severed ? 10 : 0)),
-    atk: a ? { type: a.type, part: a.part, wind: r3(a.wind), recover: r3(a.recover), anim: a.anim, hitDone: a.hitDone, special: !!a.special } : null,
+    atk: a ? { type: a.type, part: a.part, wind: r3(a.wind), recover: r3(a.recover), anim: a.anim, hitDone: a.hitDone, special: !!a.special, tg: a.target ? a.target.idx : -1 } : null,
+    foe: f.foe ? f.foe.idx : -1,
     off: f.offhand, wp: f.hasWeapon, sh: !!(f.shield && f.shield.visible), dead: f.dead,
     mv: r3(f.moveAmt), mx: r3(f.moveX), mz: r3(f.moveZ), fa: f.flinchAnim, da: f.deathAnim, bh: r3(f.blockHit), ch: r3(f.cheerT),
     dd: [r3(f.dodgeDir.x), r3(f.dodgeDir.z)] };
@@ -1789,7 +1927,7 @@ function hostTick(raw) {
   NET.acc += raw;
   if (NET.acc < 1 / 30) return;
   NET.acc = 0;
-  NET.send({ t: 's', r: NET.round, sty: STYLE, ch: [F[0].kind, F[1].kind], f: [snapFighter(F[0]), snapFighter(F[1])], ev: NET.ev });
+  NET.send({ t: 's', r: NET.round, sty: STYLE, ch: F.map(f => f.kind), who: F.map(f => f.owner), f: F.map(snapFighter), ev: NET.ev });
   NET.ev = [];
 }
 // ---- 挑戰者：套用房主送來的狀態 ----
@@ -1797,7 +1935,7 @@ function applyFighter(f, s) {
   f.net = { x: s.x, z: s.z };
   if (!f.netInit) { f.netInit = true; f.root.position.set(s.x, 0, s.z); }
   f.yaw = s.yaw; f.state = s.st; f.stateT = s.t; f.stateDur = s.d; f.stamina = s.sta; f.maxStamina = s.max;
-  f.atk = s.atk; f.dead = s.dead; f.moveAmt = s.mv; f.moveX = s.mx; f.moveZ = s.mz;
+  f.atk = s.atk; f.foe = F[s.foe] || null; f.dead = s.dead; f.moveAmt = s.mv; f.moveX = s.mx; f.moveZ = s.mz;
   f.flinchAnim = s.fa; f.deathAnim = s.da; f.cheerT = s.ch; f.dodgeDir.set(s.dd[0], 0, s.dd[1]);
   if (s.bh > f.blockHit + 0.1) f.blockHit = s.bh;
   PART_KEYS.forEach((k, i) => {
@@ -1812,53 +1950,61 @@ const FLIP = { good: 'bad', bad: 'good' };
 function playEvent(e) {
   const [k, a, b, c, d] = e;
   switch (k) {
-    case 'say': say(a, FLIP[b] || b); break;                         // 好壞是房主視角，這裡要反過來
+    case 'say': say(a, F.length > 2 ? (b === 'key' ? b : '') : (FLIP[b] || b)); break;   // 好壞是房主視角：一對一時反過來，多人時不分好壞
     case 'ft': if (F[a]) floatText(F[a], b, c, d); break;
     case 'bl': spawnBlood(new THREE.Vector3(a[0], a[1], a[2]), Math.min(60, b), c, d); break;
     case 'sp': spawnSparks(new THREE.Vector3(a[0], a[1], a[2]), Math.min(40, b)); break;
     case 'sh': addShake(a); break;
     case 'bz': buzz(a); break;
     case 'hu': if (F[a]) hurtFx(F[a], b); break;
-    case 'te': if (F[a]) teleFx(F[a], b); break;
+    case 'te': if (F[a]) teleFx(F[a], b, F[c]); break;
     case 'sx': if (SFX_RAW[a] && a !== 'telegraph') SFX_RAW[a](b, c); break;
   }
 }
 function applySnapshot(m) {
-  if (!Array.isArray(m.f) || m.f.length !== 2 || NET.loading) return;
-  const ch = Array.isArray(m.ch) ? m.ch : [];
-  const key = `${m.sty}|${ch.join(',')}|${m.r}`;
-  if (key !== NET.lastKey) {                     // 新的一場：風格與雙方角色跟著房主，先載入需要的模型再開始
+  if (!Array.isArray(m.f) || m.f.length < 2 || m.f.length > MAX_FIGHTERS || NET.loading) return;
+  const n = m.f.length, ch = Array.isArray(m.ch) ? m.ch : [];
+  const who = Array.isArray(m.who) && m.who.length === n ? m.who.map(v => (Number.isInteger(v) ? v : -1)) : [0, 1];   // 舊版房主沒有這一欄：就是一對一
+  const key = `${m.sty}|${ch.join(',')}|${who.join(',')}|${m.r}`;
+  if (key !== NET.lastKey) {                     // 新的一場：風格與所有人的角色跟著房主，先載入需要的模型再開始
     if (!ASSETS[m.sty]) return;
-    NET.lastKey = key; NET.loading = true;
-    const chars = [validChar(m.sty, ch[0], 0), validChar(m.sty, ch[1], 1)];
+    NET.lastKey = key;
+    if (!who.includes(NET.myId)) {               // 這一場開始之後才連上：等下一場
+      if (NET.mode === 'guest') backToSolo();
+      showMenu('join'); $id('joinState').textContent = '對戰進行中，下一場開始時會自動加入。';
+      return;
+    }
+    NET.loading = true;
+    const chars = who.map((w, i) => validChar(m.sty, ch[i], i === 0 ? 0 : 1));
     ensureChars(m.sty, chars).then(() => {
       NET.loading = false;
       if (!NET.ws) return;
-      STYLE = m.sty; NET.chars = chars; NET.mode = 'guest';
+      STYLE = m.sty; NET.chars = chars; NET.who = who; NET.mode = 'guest';
       resetAll(); showMenu(null); say('對戰開始', 'key');
     }).catch(() => { NET.loading = false; NET.lastKey = ''; });
     return;
   }
-  if (NET.mode !== 'guest') return;
-  applyFighter(F[0], m.f[0]); applyFighter(F[1], m.f[1]);
+  if (NET.mode !== 'guest' || F.length !== n) return;
+  for (let i = 0; i < n; i++) applyFighter(F[i], m.f[i]);
   if (Array.isArray(m.ev)) for (const e of m.ev) if (Array.isArray(e)) playEvent(e);
 }
 function stepGuest(raw) {
+  retarget();
   const [dx, dz, moving] = moveInput();
   if (mouseHeld && (performance.now() - holdStart) / 1000 >= CFG.attack.holdForHeavy) { mouseHeld = false; NET.send({ t: 'act', k: 'up' }); }
   NET.acc += raw;
   if (NET.acc >= 1 / 30) {
     NET.acc = 0;
-    NET.send({ t: 'in', mx: moving ? r3(dx) : 0, mz: moving ? r3(dz) : 0,
+    NET.send({ t: 'in', mx: moving ? r3(dx) : 0, mz: moving ? r3(dz) : 0, tg: enemy.idx,
       block: !!keys.KeyL || mouseBlock || touchBlock, sprint: !!(keys.ShiftLeft || keys.ShiftRight) });
   }
   const k = 1 - Math.exp(-raw * 20);
-  for (const f of [player, enemy]) {
+  for (const f of F) {
     f.stateT += raw;
     if (f.net) { f.root.position.x = lerp(f.root.position.x, f.net.x, k); f.root.position.z = lerp(f.root.position.z, f.net.z, k); }
   }
   updateEffects(raw);
-  player.pose(raw); enemy.pose(raw);
+  for (const f of F) f.pose(raw);
   updateCamera(raw, raw);
   updateHud();
   applyGlow(raw);
@@ -1875,13 +2021,14 @@ function showMenu(which) {                  // which：'main'、'lobby'、'join'
   document.body.classList.toggle('inmenu', !!which);
   paused = !!which;
   for (const k of ['main', 'lobby', 'join']) $id('menu' + k[0].toUpperCase() + k.slice(1)).hidden = k !== which;
+  menuEl.querySelector('.card').classList.toggle('lobby', which === 'lobby');
   previewing = which === 'main';
   menuEl.classList.toggle('preview', previewing);
   if (previewing) preview();
 }
 // 主選單的角色預覽：兩個角色面向鏡頭站好
 function preview() {
-  NET.mode = 'solo'; resetAll();
+  NET.mode = 'solo'; resetAll(1);
   player.root.position.set(-0.75, 0, 0); player.yaw = 0.4; enemy.root.position.set(0.75, 0, 0); enemy.yaw = -0.4;
   if (camera.aspect < 1) { camera.position.set(0, 1.7, 7.4); camera.lookAt(0, 0.35, 0); }
   else { camera.position.set(-1.0, 1.3, 4.8); camera.lookAt(-1.0, 0.95, 0); }
@@ -1892,6 +2039,7 @@ function updatePickLabels() {
   $id('mStyle').textContent = `角色風格：${def.label}（點一下切換）`;
   $id('mMe').textContent = '你：' + def.chars[PICK[STYLE][0]].name;
   $id('mFoe').textContent = '單人對手：' + def.chars[PICK[STYLE][1]].name;
+  $id('mCount').textContent = `單人對手數量：${SOLO_N}`;
 }
 let pickBusy = false;
 async function cyclePick(slot, dir) {
@@ -1907,14 +2055,19 @@ async function cyclePick(slot, dir) {
   pickBusy = false;
   if (previewing) preview(); else updatePickLabels();
 }
-function netClose() { const ws = NET.ws; NET.ws = null; NET.peer = false; NET.rec = false; NET.ev = []; if (ws) { ws.onclose = null; try { ws.close(); } catch (err) { /* 已關閉 */ } } }
+function netClose() { const ws = NET.ws; NET.ws = null; NET.peer = false; NET.rec = false; NET.ev = []; NET.guests = {}; NET.rem = {}; NET.starting = false; if (ws) { ws.onclose = null; try { ws.close(); } catch (err) { /* 已關閉 */ } } }
 function netOpen(role, onMsg, onClose) {
   netClose();
   // 挑戰者如果是在 App 裡掃 QR code 加入，連的是房主那台的伺服器（NET.joinHost），不是自己這台
   const remote = role === 'guest' && NET.joinHost;
   const ws = new WebSocket(remote ? `ws://${NET.joinHost}/ws?role=guest` : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=${role}`);
   NET.ws = ws;
-  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m && typeof m === 'object') onMsg(m); };
+  ws.onmessage = e => {
+    let d = String(e.data), from = 0;
+    if (role === 'host' && d[0] >= '1' && d[0] <= '9') { from = +d[0]; d = d.slice(1); }      // 伺服器在挑戰者的訊息前面加上他的編號
+    let m; try { m = JSON.parse(d); } catch (err) { return; }
+    if (m && typeof m === 'object') onMsg(m, from);
+  };
   ws.onclose = () => { if (NET.ws === ws) { NET.ws = null; onClose(); } };
 }
 const num = (v, lim) => (Number.isFinite(+v) ? clamp(+v, -lim, lim) : 0);
@@ -1939,7 +2092,7 @@ function resetHotspotUi() {
   $id('wifiBox').hidden = true; $id('urlStep').hidden = true; $id('hotspotState').textContent = '';
   $id('mHotspot').hidden = !hasHotspot(); $id('mHotspot').disabled = false;
   menuEl.querySelector('.card').classList.remove('two');
-  $id('lobbyHint').textContent = '請對手連上同一個 Wi-Fi，用 App 的「掃 QR code 加入對戰」掃這個 QR code；沒裝 App 也可以用手機相機掃，在瀏覽器裡玩。';
+  $id('lobbyHint').textContent = '請其他人（最多 3 位）連上同一個 Wi-Fi，用 App 的「掃 QR code 加入對戰」掃這個 QR code；沒裝 App 也可以用手機相機掃，在瀏覽器裡玩。';
 }
 const wifiEsc = v => String(v).replace(/([\\;,:"])/g, '\\$1');
 $id('mHotspot').addEventListener('click', () => {
@@ -1967,33 +2120,61 @@ window.onHotspot = r => {
   poll();
 };
 function stopHotspot() { if (window.AndroidHost && window.AndroidHost.stopHotspot) window.AndroidHost.stopHotspot(); }
+// 房主的名單：自己、已連上的挑戰者（照編號），再用電腦補到指定的數量，最多四個
+function lobbyRoster() {
+  const ids = Object.keys(NET.guests).map(Number).sort();
+  const list = [{ owner: 0, kind: PICK[STYLE][0] }];
+  for (const id of ids) if (list.length < MAX_FIGHTERS) list.push({ owner: id, kind: validChar(STYLE, NET.guests[id].char, 1) });
+  const bots = Math.min(NET.bots, MAX_FIGHTERS - list.length);
+  for (let i = 0; i < bots; i++) list.push({ owner: -1, kind: botKind(i) });
+  return list;
+}
+function updateLobby() {
+  const ids = Object.keys(NET.guests).map(Number).sort(), room = MAX_FIGHTERS - 1 - ids.length;
+  NET.bots = clamp(NET.bots, 0, room);
+  const total = 1 + ids.length + NET.bots;
+  $id('lobbyState').textContent = ids.length ? `已加入 ${ids.length} 位挑戰者（${ids.map(id => id + ' 號').join('、')}）` : '等待挑戰者加入…（也可以加電腦直接開始）';
+  $id('mBots').textContent = `電腦：${NET.bots}`;
+  $id('mBotLess').disabled = NET.bots <= 0; $id('mBotMore').disabled = NET.bots >= room;
+  $id('mStart').disabled = total < 2 || NET.starting;
+  $id('mStart').textContent = total < 2 ? '開始對戰（至少要 2 人）' : `開始對戰（${total} 人大亂鬥）`;
+}
 function startHost() {
-  showMenu('lobby'); $id('lobbyState').textContent = '等待對手加入…';
-  resetHotspotUi();
+  showMenu('lobby'); NET.guests = {}; NET.rem = {}; NET.starting = false;
+  updateLobby(); resetHotspotUi();
   loadLobbyInfo().then(info => showLobbyUrls(info.ips, info.port)).catch(() => { $id('lobbyState').textContent = '讀不到區網位址'; });
-  netOpen('host', m => {
+  netOpen('host', (m, from) => {
+    const id = clamp(Math.round(+(m.id || from) || 1), 1, MAX_FIGHTERS - 1);     // 舊版伺服器不帶編號：當成 1 號
     if (m.t === '_peer') {
-      clearTimeout(NET.helloTimer);
-      if (m.on) {                                   // 等挑戰者報上角色；等不到就用預設角色開始
-        NET.peer = true; $id('lobbyState').textContent = '對手已連上，準備中…';
-        NET.helloTimer = setTimeout(() => startMatch(''), 1500);
-      } else { NET.peer = false; NET.rec = false; backToSolo(); showMenu('lobby'); $id('lobbyState').textContent = '對手離線了，等待新的對手加入…'; }
-    } else if (m.t === 'hello') {
-      clearTimeout(NET.helloTimer);
-      startMatch(m.chars && typeof m.chars === 'object' ? m.chars[STYLE] : '');
-    } else if (m.t === 'in') {
-      const r = NET.remote; r.mx = num(m.mx, 1); r.mz = num(m.mz, 1); r.block = !!m.block; r.sprint = !!m.sprint;
-    } else if (m.t === 'act' && ACTS.includes(m.k) && NET.remote.q.length < 4) {
-      NET.remote.q.push({ k: m.k, part: PART_KEYS.includes(m.part) ? m.part : 'torso', dx: num(m.dx, 1), dz: num(m.dz, 1), at: performance.now() });
+      if (m.on) { if (!NET.guests[id]) NET.guests[id] = { char: '' }; NET.rem[id] = newRemote(); }
+      else {
+        delete NET.guests[id]; delete NET.rem[id];
+        const f = NET.mode === 'host' ? F.find(o => o.owner === id) : null;     // 對戰中離線：他的角色交給電腦
+        if (f) { f.owner = -1; f.isAI = true; say(`${labelOf(f.idx)}離線，由電腦接手`, 'key'); }
+      }
+      NET.peer = Object.keys(NET.guests).length > 0;
+      updateLobby();
+    } else if (!NET.guests[id]) return;
+    else if (m.t === 'hello') { NET.guests[id].char = m.chars && typeof m.chars === 'object' ? String(m.chars[STYLE] || '') : ''; updateLobby(); }
+    else if (m.t === 'in') {
+      const r = NET.rem[id]; r.mx = num(m.mx, 1); r.mz = num(m.mz, 1); r.block = !!m.block; r.sprint = !!m.sprint;
+      if (Number.isInteger(m.tg)) r.tg = m.tg;
+    } else if (m.t === 'act' && ACTS.includes(m.k) && NET.rem[id].q.length < 4) {
+      if (Number.isInteger(m.tg)) NET.rem[id].tg = m.tg;
+      NET.rem[id].q.push({ k: m.k, part: PART_KEYS.includes(m.part) ? m.part : 'torso', dx: num(m.dx, 1), dz: num(m.dz, 1), at: performance.now() });
     }
   }, () => { backToSolo(); showMenu('main'); $id('mNote').textContent = '和伺服器的連線中斷了。'; });
 }
-function startMatch(guestChar) {                 // 房主：對手就緒，載入對手的角色後開始
-  if (!NET.peer || NET.mode === 'host') return;
-  const id = validChar(STYLE, guestChar, 1);
-  ensureChar(STYLE, id).catch(() => {}).then(() => {
-    if (!NET.peer || NET.mode === 'host') return;
-    NET.guestChar = id; NET.mode = 'host'; NET.rec = true; NET.ev = []; NET.round++;
+function startMatch() {                          // 房主：照名單載入所有人的角色後開始（再來一場也走這裡）
+  if (NET.starting || !NET.ws) return;
+  const roster = lobbyRoster();
+  if (roster.length < 2) { say('至少要 2 個人才能開始'); return; }
+  NET.starting = true; updateLobby();
+  ensureChars(STYLE, roster.map(r => r.kind)).catch(() => {}).then(() => {
+    NET.starting = false;
+    if (!NET.ws) return;
+    for (const r of roster) if (!ASSETS[STYLE].models[r.kind]) r.kind = PICK[STYLE][0];     // 載入失敗的角色改用房主自己的
+    NET.roster = roster; NET.mode = 'host'; NET.rec = true; NET.ev = []; NET.round++;
     resetAll(); showMenu(null);
   });
 }
@@ -2001,11 +2182,12 @@ function startJoin(host) {
   if (typeof host === 'string') NET.joinHost = host;
   $id('mJoinBack').hidden = !NET.joinHost;
   showMenu('join'); $id('joinState').textContent = '連線中…';
-  NET.lastKey = ''; NET.loading = false;
+  NET.lastKey = ''; NET.loading = false; NET.myId = 1;
   netOpen('guest', m => {
     if (m.t === '_nohost') $id('joinState').textContent = '還沒有人開房。請房主先按「開房對戰」，再重新連線。';
-    else if (m.t === '_full') $id('joinState').textContent = '房間已經有挑戰者了。';
-    else if (m.t === '_peer' && m.on) { $id('joinState').textContent = '已連上房主，準備開始…'; NET.send({ t: 'hello', chars: { real: PICK.real[0], cute: PICK.cute[0], story: PICK.story[0] } }); }
+    else if (m.t === '_full') $id('joinState').textContent = '房間滿了（最多 4 人）。';
+    else if (m.t === '_you') NET.myId = clamp(Math.round(+m.id) || 1, 1, MAX_FIGHTERS - 1);
+    else if (m.t === '_peer' && m.on) { $id('joinState').textContent = '已連上房主，等房主開始…'; NET.send({ t: 'hello', chars: { real: PICK.real[0], cute: PICK.cute[0], story: PICK.story[0] } }); }
     else if (m.t === '_peer' && !m.on) { backToSolo(); showMenu('join'); $id('joinState').textContent = '房主離線了。'; }
     else if (m.t === 's') applySnapshot(m);
   }, () => { if (NET.mode === 'guest') { backToSolo(); showMenu('join'); $id('joinState').textContent = '連線中斷了。'; } });
@@ -2029,6 +2211,12 @@ $id('mMePrev').addEventListener('click', () => cyclePick(0, -1)); $id('mMeNext')
 $id('mFoePrev').addEventListener('click', () => cyclePick(1, -1)); $id('mFoeNext').addEventListener('click', () => cyclePick(1, 1));
 $id('mSolo').addEventListener('click', () => { netClose(); backToSolo(); showMenu(null); });
 $id('mHost').addEventListener('click', startHost);
+$id('mStart').addEventListener('click', startMatch);
+$id('mBotLess').addEventListener('click', () => { NET.bots--; updateLobby(); });
+$id('mBotMore').addEventListener('click', () => { NET.bots++; updateLobby(); });
+const setSoloN = n => { SOLO_N = clamp(n, 1, MAX_FIGHTERS - 1); try { localStorage.setItem('aifight.soloN', SOLO_N); } catch (err) { /* 只在這次生效 */ } updatePickLabels(); };
+$id('mCountLess').addEventListener('click', () => setSoloN(SOLO_N - 1));
+$id('mCountMore').addEventListener('click', () => setSoloN(SOLO_N + 1));
 $id('mBack').addEventListener('click', () => { netClose(); stopHotspot(); resetHotspotUi(); backToSolo(); showMenu('main'); });
 $id('mRetry').addEventListener('click', () => startJoin());
 $id('mJoinBack').addEventListener('click', () => { netClose(); NET.joinHost = ''; backToSolo(); showMenu('main'); });
@@ -2086,7 +2274,7 @@ function frame(now) {
   applyLook(STYLE);
   if (window.innerWidth !== fitW || window.innerHeight !== fitH) fitScreen();
   const raw = Math.min(0.05, (now - last) / 1000); last = now;
-  if (paused) { if (previewing) { player.pose(raw); enemy.pose(raw); } }   // 選單開著：戰鬥暫停，預覽的角色照常播放待機動作
+  if (paused) { if (previewing) for (const f of F) f.pose(raw); }   // 選單開著：戰鬥暫停，預覽的角色照常播放待機動作
   else if (NET.mode === 'guest') stepGuest(raw);
   else {
     let dt = raw;
@@ -2134,7 +2322,7 @@ window.__game = {
   render() { renderer.render(scene, camera); },
   renderRaw() { renderer.render(scene, camera); }, camera,
   stop() { running = false; },
-  spawnEnemy, resetAll, setStyle, cyclePick, PICK, STYLE_DEFS, get style() { return STYLE; }, NET, showMenu, startHost, startJoin, hostTick, stepGuest,
+  spawnEnemy, resetAll, setStyle, actTarget, startMatch, get F() { return F; }, get spec() { return spec; }, get SOLO_N() { return SOLO_N; }, set SOLO_N(v) { SOLO_N = v; }, cyclePick, PICK, STYLE_DEFS, get style() { return STYLE; }, NET, showMenu, startHost, startJoin, hostTick, stepGuest,
   get paused() { return paused; },
 };
 </script>

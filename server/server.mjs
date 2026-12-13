@@ -7,12 +7,16 @@
 // 做三件事，Android / iOS App 內建的伺服器也是同樣的行為：
 //   1. 把 web/ 資料夾當成網站提供給同一個 Wi-Fi 上的瀏覽器。
 //   2. GET /info 回傳這台機器的區網位址，讓房主畫面產生 QR code。
-//   3. /ws 是 WebSocket：一位房主（role=host）和一位挑戰者（role=guest），
-//      伺服器只負責把一方送來的文字訊息原封不動轉給另一方。
+//   3. /ws 是 WebSocket：一位房主（role=host）和最多三位挑戰者（role=guest，編號 1 到 3）。
+//      伺服器只負責轉送文字訊息，不看內容：
+//        房主送的訊息   → 原封不動轉給每一位挑戰者
+//        挑戰者送的訊息 → 前面加上一個數字（他的編號）再轉給房主，例如 2{"t":"in",...}
 //      伺服器自己發的控制訊息都以底線開頭：
-//        {"t":"_peer","on":true|false}  對方上線 / 離線
-//        {"t":"_full"}                  房間已有挑戰者
-//        {"t":"_nohost"}                還沒有人開房
+//        {"t":"_you","id":n}                    給剛連上的挑戰者：你的編號
+//        {"t":"_peer","on":true|false}          給挑戰者：房主上線 / 離線
+//        {"t":"_peer","on":true|false,"id":n}   給房主：n 號挑戰者上線 / 離線
+//        {"t":"_full"}                          房間滿了
+//        {"t":"_nohost"}                        還沒有人開房
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,13 +39,15 @@ function lanIps() {
   return out;
 }
 
-const peers = { host: null, guest: null };
+const MAX_GUESTS = 3;
+const peers = { host: null, guests: [null, null, null, null] };       // guests[1..3]
+const guestList = () => peers.guests.filter(Boolean);
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/info') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ fight: 1, ips: lanIps(), port: PORT, host: !!peers.host, guest: !!peers.guest }));
+    res.end(JSON.stringify({ fight: 1, ips: lanIps(), port: PORT, host: !!peers.host, guest: guestList().length > 0, guests: guestList().length }));
     return;
   }
   let rel = decodeURIComponent(url.pathname);
@@ -75,13 +81,20 @@ server.on('upgrade', (req, sock) => {
   sock.setNoDelay(true);
 
   const role = url.searchParams.get('role') === 'host' ? 'host' : 'guest';
-  const other = role === 'host' ? 'guest' : 'host';
-  if (role === 'guest' && !peers.host) { sendTo(sock, { t: '_nohost' }); sock.end(frame('', 8)); return; }
-  if (role === 'guest' && peers.guest) { sendTo(sock, { t: '_full' }); sock.end(frame('', 8)); return; }
-  if (role === 'host' && peers.host) { peers.host.destroy(); }       // 房主重新整理：新的連線取代舊的
-  peers[role] = sock;
-  console.log(`[${new Date().toLocaleTimeString()}] ${role === 'host' ? '房主' : '挑戰者'}連線 ${sock.remoteAddress}`);
-  if (peers[other]) { sendTo(peers[other], { t: '_peer', on: true }); sendTo(sock, { t: '_peer', on: true }); }
+  let id = 0;
+  if (role === 'guest') {
+    if (!peers.host) { sendTo(sock, { t: '_nohost' }); sock.end(frame('', 8)); return; }
+    for (let n = 1; n <= MAX_GUESTS && !id; n++) if (!peers.guests[n]) id = n;
+    if (!id) { sendTo(sock, { t: '_full' }); sock.end(frame('', 8)); return; }
+    peers.guests[id] = sock;
+    sendTo(sock, { t: '_you', id }); sendTo(sock, { t: '_peer', on: true });
+    sendTo(peers.host, { t: '_peer', on: true, id });
+  } else {
+    if (peers.host) peers.host.destroy();                              // 房主重新整理：新的連線取代舊的
+    peers.host = sock;
+    for (let n = 1; n <= MAX_GUESTS; n++) if (peers.guests[n]) { sendTo(sock, { t: '_peer', on: true, id: n }); sendTo(peers.guests[n], { t: '_peer', on: true }); }
+  }
+  console.log(`[${new Date().toLocaleTimeString()}] ${role === 'host' ? '房主' : id + ' 號挑戰者'}連線 ${sock.remoteAddress}`);
 
   let buf = Buffer.alloc(0), parts = [];
   sock.on('data', chunk => {
@@ -102,16 +115,21 @@ server.on('upgrade', (req, sock) => {
       if (opcode === 9) { sock.write(Buffer.concat([Buffer.from([0x8a, data.length]), data.subarray(0, 125)])); continue; }
       if (opcode === 1 || opcode === 0) {
         parts.push(data);
-        if (fin) { const msg = Buffer.concat(parts).toString(); parts = []; if (msg[0] === '{') sendTo(peers[other], msg); }
+        if (fin) { const msg = Buffer.concat(parts).toString(); parts = []; if (msg[0] === '{') { if (role === 'host') for (const g of guestList()) sendTo(g, msg); else sendTo(peers.host, id + msg); } }
       }
     }
   });
   const gone = () => {
-    if (peers[role] !== sock) return;
-    peers[role] = null;
-    console.log(`[${new Date().toLocaleTimeString()}] ${role === 'host' ? '房主' : '挑戰者'}離線`);
-    sendTo(peers[other], { t: '_peer', on: false });
-    if (role === 'host' && peers.guest) { peers.guest.end(frame('', 8)); peers.guest = null; }
+    if (role === 'host') {
+      if (peers.host !== sock) return;
+      peers.host = null;
+      for (let n = 1; n <= MAX_GUESTS; n++) { const g = peers.guests[n]; if (g) { sendTo(g, { t: '_peer', on: false }); g.end(frame('', 8)); peers.guests[n] = null; } }   // 房主離開，房間關閉
+    } else {
+      if (peers.guests[id] !== sock) return;
+      peers.guests[id] = null;
+      sendTo(peers.host, { t: '_peer', on: false, id });
+    }
+    console.log(`[${new Date().toLocaleTimeString()}] ${role === 'host' ? '房主' : id + ' 號挑戰者'}離線`);
   };
   sock.on('close', gone); sock.on('error', gone);
 });
@@ -120,5 +138,5 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('i肉搏戰 區網伺服器已啟動');
   console.log(`  這台電腦：  http://localhost:${PORT}/`);
   for (const ip of lanIps()) console.log(`  同一個 Wi-Fi：http://${ip}:${PORT}/`);
-  console.log('在其中一台裝置按「開房對戰」，另一台掃畫面上的 QR code 加入。Ctrl+C 結束。');
+  console.log('在其中一台裝置按「開房對戰」，其他裝置（最多三台）掃畫面上的 QR code 加入。Ctrl+C 結束。');
 });

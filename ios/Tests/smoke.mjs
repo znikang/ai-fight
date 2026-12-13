@@ -37,12 +37,13 @@ ok('guest before host is told _nohost and disconnected');
 
 const host = open('host'); await host.ready;
 const guest = open('guest'); await guest.ready;
-await expect(host, '{"t":"_peer","on":true}', 'host sees guest');
+await expect(guest, '{"t":"_you","id":1}', 'guest is told its number');
 await expect(guest, '{"t":"_peer","on":true}', 'guest sees host');
+await expect(host, '{"t":"_peer","on":true,"id":1}', 'host sees guest 1');
 ok('host and guest are paired');
 
 const small = JSON.stringify({ t: 'in', mx: 0.5, mz: -1, block: true, text: '格擋 ✓' });
-guest.send(small); await expect(host, small, 'guest → host');
+guest.send(small); await expect(host, '1' + small, 'guest → host, tagged with its number');
 const medium = JSON.stringify({ t: 's', pad: 'x'.repeat(3000) });
 host.send(medium); await expect(guest, medium, 'host → guest (16-bit length)');
 const large = JSON.stringify({ t: 's', pad: '招'.repeat(30000) });
@@ -51,15 +52,28 @@ for (let i = 0; i < 200; i++) host.send(JSON.stringify({ t: 's', i }));
 for (let i = 0; i < 200; i++) await expect(guest, JSON.stringify({ t: 's', i }), 'ordering');
 ok('messages relay both ways, any size, in order');
 
-const third = open('guest'); await third.ready;
-await expect(third, '{"t":"_full"}', 'second guest'); await third.closed;
-ok('second guest is told _full');
+const g2 = open('guest'); await g2.ready;
+await expect(g2, '{"t":"_you","id":2}', 'second guest number'); await expect(g2, '{"t":"_peer","on":true}', 'second guest sees host');
+await expect(host, '{"t":"_peer","on":true,"id":2}', 'host sees guest 2');
+const g3 = open('guest'); await g3.ready;
+await expect(g3, '{"t":"_you","id":3}', 'third guest number'); await expect(g3, '{"t":"_peer","on":true}', 'third guest sees host');
+await expect(host, '{"t":"_peer","on":true,"id":3}', 'host sees guest 3');
+const all = JSON.stringify({ t: 's', to: 'everyone' });
+host.send(all); for (const g of [guest, g2, g3]) await expect(g, all, 'host → every guest');
+g3.send(small); await expect(host, '3' + small, 'guest 3 → host');
+g2.send(small); await expect(host, '2' + small, 'guest 2 → host');
+ok('three guests: host broadcasts to all, each guest is tagged');
 
-guest.close(); await expect(host, '{"t":"_peer","on":false}', 'host told guest left');
-const guest2 = open('guest'); await guest2.ready;
-await expect(host, '{"t":"_peer","on":true}', 'host sees new guest');
-await expect(guest2, '{"t":"_peer","on":true}', 'new guest sees host');
-host.close(); await expect(guest2, '{"t":"_peer","on":false}', 'guest told host left'); await guest2.closed;
-ok('leaving is announced; room closes when the host leaves');
+const fourth = open('guest'); await fourth.ready;
+await expect(fourth, '{"t":"_full"}', 'fourth guest'); await fourth.closed;
+ok('a fourth guest is told _full');
+
+g2.close(); await expect(host, '{"t":"_peer","on":false,"id":2}', 'host told guest 2 left');
+const again = open('guest'); await again.ready;
+await expect(again, '{"t":"_you","id":2}', 'freed number is reused'); await expect(again, '{"t":"_peer","on":true}', 'new guest sees host');
+await expect(host, '{"t":"_peer","on":true,"id":2}', 'host sees new guest 2');
+host.close();
+for (const g of [guest, again, g3]) { await expect(g, '{"t":"_peer","on":false}', 'guest told host left'); await g.closed; }
+ok('leaving is announced; numbers are reused; room closes when the host leaves');
 console.log('all server checks passed');
 process.exit(0);

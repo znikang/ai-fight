@@ -5,7 +5,7 @@ import CryptoKit
 /// App 內建的區網伺服器，行為和 server/server.mjs、Android 的 GameServer.java 完全相同：
 ///   1. 把遊戲網頁（App 裡的 web 資料夾）提供給這支手機的 WebView 和區網上其他裝置的瀏覽器。
 ///   2. GET /info 回傳這支手機的區網位址，讓房主畫面產生 QR code。
-///   3. /ws 是 WebSocket：一位房主（role=host）和一位挑戰者（role=guest），
+///   3. /ws 是 WebSocket：一位房主（role=host）和最多三位挑戰者（role=guest，編號 1 到 3）；規則見 server/server.mjs，
 ///      伺服器只把一方送來的文字訊息原封不動轉給另一方。
 ///
 /// 只用 Foundation、Network、CryptoKit，所以也能在 macOS 上編成指令列程式測試（見 ios/Tests/server）。
@@ -22,7 +22,8 @@ final class GameServer {
     private var listener: NWListener?
     private(set) var port: UInt16 = 0
     fileprivate var host: Connection?
-    fileprivate var guest: Connection?
+    fileprivate static let maxGuests = 3
+    fileprivate var guests: [Connection?] = [nil, nil, nil, nil]      // guests[1...3]
 
     init(readFile: @escaping FileReader) { self.readFile = readFile }
 
@@ -70,8 +71,9 @@ final class GameServer {
     func stop() {
         queue.async {
             self.listener?.cancel(); self.listener = nil
-            self.host?.close(); self.guest?.close()
-            self.host = nil; self.guest = nil
+            self.host?.close()
+            for n in 1...GameServer.maxGuests { self.guests[n]?.close(); self.guests[n] = nil }
+            self.host = nil
         }
     }
 
@@ -80,7 +82,7 @@ final class GameServer {
     fileprivate func respond(to c: Connection, path rawPath: String, query: String) {
         var path = rawPath.removingPercentEncoding ?? rawPath
         if path == "/info" {
-            let info: [String: Any] = ["fight": 1, "ips": GameServer.lanIps(), "port": Int(port), "host": host != nil, "guest": guest != nil]
+            let info: [String: Any] = ["fight": 1, "ips": GameServer.lanIps(), "port": Int(port), "host": host != nil, "guest": guests.contains { $0 != nil }, "guests": guests.filter { $0 != nil }.count]
             let body = (try? JSONSerialization.data(withJSONObject: info)) ?? Data("{}".utf8)
             c.sendHTTP(200, type: "application/json", body: body)
             return
@@ -138,25 +140,31 @@ final class GameServer {
         let accept = Data(digest).base64EncodedString()
         c.sendRaw(Data("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(accept)\r\n\r\n".utf8))
         c.isHost = isHost
-        if !isHost && host == nil { c.sendText("{\"t\":\"_nohost\"}"); c.closeAfterSend(); return }
-        if !isHost && guest != nil { c.sendText("{\"t\":\"_full\"}"); c.closeAfterSend(); return }
-        c.isSocket = true
-        let other: Connection?
         if isHost {                        // 房主重新整理：新的連線取代舊的
+            c.isSocket = true
             let old = host
             host = c
             old?.close()
-            other = guest
-        } else { guest = c; other = host }
-        if let other = other {
-            other.sendText("{\"t\":\"_peer\",\"on\":true}")
-            c.sendText("{\"t\":\"_peer\",\"on\":true}")
+            for n in 1...GameServer.maxGuests {
+                if let g = guests[n] { c.sendText("{\"t\":\"_peer\",\"on\":true,\"id\":\(n)}"); g.sendText("{\"t\":\"_peer\",\"on\":true}") }
+            }
+            return
         }
+        guard let h = host else { c.sendText("{\"t\":\"_nohost\"}"); c.closeAfterSend(); return }
+        guard let id = (1...GameServer.maxGuests).first(where: { guests[$0] == nil }) else { c.sendText("{\"t\":\"_full\"}"); c.closeAfterSend(); return }
+        c.isSocket = true
+        c.guestId = id
+        guests[id] = c
+        c.sendText("{\"t\":\"_you\",\"id\":\(id)}")
+        c.sendText("{\"t\":\"_peer\",\"on\":true}")
+        h.sendText("{\"t\":\"_peer\",\"on\":true,\"id\":\(id)}")
     }
 
+    /// 房主的訊息轉給每一位挑戰者；挑戰者的訊息前面加上他的編號再轉給房主
     fileprivate func relay(from c: Connection, text: String) {
         guard text.hasPrefix("{") else { return }
-        (c.isHost ? guest : host)?.sendText(text)
+        if c.isHost { for n in 1...GameServer.maxGuests { guests[n]?.sendText(text) } }
+        else if c.guestId > 0 { host?.sendText("\(c.guestId)" + text) }
     }
 
     fileprivate func closed(_ c: Connection) {
@@ -164,14 +172,15 @@ final class GameServer {
         if c.isHost {
             guard host === c else { return }
             host = nil
-            let g = guest
-            guest = nil
-            g?.sendText("{\"t\":\"_peer\",\"on\":false}")
-            g?.closeAfterSend()            // 房主離開，房間關閉
+            for n in 1...GameServer.maxGuests {
+                if let g = guests[n] { g.sendText("{\"t\":\"_peer\",\"on\":false}"); g.closeAfterSend() }   // 房主離開，房間關閉
+                guests[n] = nil
+            }
         } else {
-            guard guest === c else { return }
-            guest = nil
-            host?.sendText("{\"t\":\"_peer\",\"on\":false}")
+            let id = c.guestId
+            guard id > 0, guests[id] === c else { return }
+            guests[id] = nil
+            host?.sendText("{\"t\":\"_peer\",\"on\":false,\"id\":\(id)}")
         }
     }
 }
@@ -185,6 +194,7 @@ fileprivate final class Connection {
     private var finished = false
     var isSocket = false
     var isHost = false
+    var guestId = 0
     private var upgraded = false
 
     init(_ conn: NWConnection, server: GameServer) { self.conn = conn; self.server = server }
