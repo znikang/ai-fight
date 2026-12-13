@@ -1,6 +1,7 @@
 import bpy, math, sys
 from mathutils import Vector
-bpy.ops.wm.open_mainfile(filepath='./character.blend')
+import os
+bpy.ops.wm.open_mainfile(filepath=os.environ.get('BLEND', './character.blend'))
 sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = int(sys.argv[-1]) if sys.argv[-1].isdigit() else 24; sc.cycles.use_denoising = True
 sc.render.film_transparent = False; sc.view_settings.view_transform = 'Standard'
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.93, 0.84, 0.70, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.9

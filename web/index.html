@@ -621,11 +621,12 @@ const STYLE_DEFS = {
 };
 // 繪本：沿用寫實風格的角色與動畫，改成大頭短身的比例、卡通著色與描邊
 STYLE_DEFS.story = { ...STYLE_DEFS.real, label: '繪本', scale: 0.82, headScale: 1.35, toon: true, runSpeed: 3.9, backSpeed: 1.7,
-  defaults: ['tabi', 'mannequinF'],
+  defaults: ['tabi', 'rival'],
   chars: {
     // 原創的 Q 版角色：身體用木人的骨架縮短手腳，頭是程式做出來的（大圓頭、大眼睛、短髮、圍巾）
     // 原創角色，用 Blender 做的模型（來源腳本在 tools/blender/），骨架比例比其他角色小
     tabi: { name: '小旅人', file: 'tabi', weapon: 'sword_B', shield: 'shield_A', pelvis: 0.599, scale: 1.0, gear: 0.85, ownHead: true },
+    rival: { name: '阿烈', file: 'rival', weapon: 'axe_A', shield: 'shield_B', pelvis: 0.599, scale: 1.06, gear: 0.85, ownHead: true },
     ...STYLE_DEFS.real.chars,
   } };
 

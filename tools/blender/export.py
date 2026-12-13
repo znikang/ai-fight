@@ -1,7 +1,8 @@
 # Bakes the Blender character, computes skin weights against the game's skeleton and writes a GLB.
 import bpy, numpy as np, pygltflib, json, sys, re
 sys.path.insert(0, '/home/claude/bl'); import rig
-bpy.ops.wm.open_mainfile(filepath='./character.blend')
+import os
+bpy.ops.wm.open_mainfile(filepath=os.environ.get('BLEND', './character.blend'))
 g, joints, T, W = rig.chibi()
 names = [g.nodes[j].name for j in joints]; JI = {n: i for i, n in enumerate(names)}
 JP = {n: rig.to_bl(W[n][:3, 3]) for n in names}          # joint positions, Blender coords
@@ -78,7 +79,7 @@ for j in joints: g.nodes[j].translation = [float(x) for x in T[j]]
 mesh_node = None
 for i, n in enumerate(g.nodes):
     if n.mesh is not None:
-        if n.skin is not None and mesh_node is None: mesh_node = i; n.mesh = 0; n.name = 'Tabi'
+        if n.skin is not None and mesh_node is None: mesh_node = i; n.mesh = 0; n.name = 'Character'
         else: n.mesh = None
 g.meshes = [pygltflib.Mesh(name='Tabi', primitives=prims)]; g.materials = mats; g.textures = []; g.images = []; g.samplers = []; g.animations = []
 g.skins = [pygltflib.Skin(joints=joints, inverseBindMatrices=ibm_acc, skeleton=g.skins[0].skeleton)]
