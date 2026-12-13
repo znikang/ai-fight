@@ -380,11 +380,13 @@ function applyLook(style) {
 // 繪本風格：三階的卡通明暗，加上往外推的描邊（背面外殼）
 const TOON_GRAD = (() => { const t = new THREE.DataTexture(new Uint8Array([165, 165, 165, 255, 220, 220, 220, 255, 255, 255, 255, 255]), 3, 1);
   t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
-const FLAT_MATS = /^(white|iris|iris2|iris3|dark|blush|mouth|teeth|brow)$/;      // 臉上的細節：不受光、不描邊，才不會髒掉
+const FLAT_MATS = /^(white|iris|iris2|iris3|dark|blush|mouth|teeth|brow|hl)$/;
+const FLAT_LAYER = { white: 1, mouth: 1, blush: 1, brow: 1, iris: 2, teeth: 2, iris3: 3, iris2: 4, dark: 5, hl: 6 };   // 貼在臉上的細節幾乎和皮膚同一個面，用深度偏移決定誰在上面      // 臉上的細節：不受光、不描邊，才不會髒掉
 const TOON_SOFT = (() => { const t = new THREE.DataTexture(new Uint8Array([222, 214, 206, 255, 244, 240, 236, 255, 255, 255, 255, 255]), 3, 1);
   t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
 function toonOf(m) {
-  if (FLAT_MATS.test(m.name)) return new THREE.MeshBasicMaterial({ name: m.name, color: m.color.clone() });
+  if (FLAT_MATS.test(m.name)) { const L = FLAT_LAYER[m.name] || 1;
+    return new THREE.MeshBasicMaterial({ name: m.name, color: m.color.clone(), polygonOffset: true, polygonOffsetFactor: -2 * L, polygonOffsetUnits: -8 * L }); }
   if (m.name === 'skin') return new THREE.MeshToonMaterial({ name: m.name, color: m.color.clone().multiplyScalar(1.55), gradientMap: TOON_SOFT, vertexColors: !!m.vertexColors });   // 皮膚的陰影放淡
   return new THREE.MeshToonMaterial({ color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1), map: m.map || null,
     name: m.name, gradientMap: TOON_GRAD, vertexColors: !!m.vertexColors, transparent: m.transparent, alphaTest: m.alphaTest, side: m.side,
