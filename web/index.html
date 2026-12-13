@@ -378,15 +378,22 @@ function applyLook(style) {
   LOOK_MATS.grass.color.setHex(L.grass); LOOK_MATS.dirt.color.setHex(L.dirt); LOOK_MATS.wood.color.setHex(L.wood);
 }
 // 繪本風格：三階的卡通明暗，加上往外推的描邊（背面外殼）
-const TOON_GRAD = (() => { const t = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 175, 175, 175, 255, 255, 255, 255, 255]), 3, 1);
+const TOON_GRAD = (() => { const t = new THREE.DataTexture(new Uint8Array([165, 165, 165, 255, 220, 220, 220, 255, 255, 255, 255, 255]), 3, 1);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+const FLAT_MATS = /^(white|iris|iris2|iris3|dark|blush|mouth|teeth|brow|hl)$/;
+const FLAT_LAYER = { white: 1, mouth: 1, blush: 1, brow: 1, iris: 2, teeth: 2, iris3: 3, iris2: 4, dark: 5, hl: 6 };   // 貼在臉上的細節幾乎和皮膚同一個面，用深度偏移決定誰在上面      // 臉上的細節：不受光、不描邊，才不會髒掉
+const TOON_SOFT = (() => { const t = new THREE.DataTexture(new Uint8Array([222, 214, 206, 255, 244, 240, 236, 255, 255, 255, 255, 255]), 3, 1);
   t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
 function toonOf(m) {
+  if (FLAT_MATS.test(m.name)) { const L = FLAT_LAYER[m.name] || 1;
+    return new THREE.MeshBasicMaterial({ name: m.name, color: m.color.clone(), polygonOffset: true, polygonOffsetFactor: -2 * L, polygonOffsetUnits: -8 * L }); }
+  if (m.name === 'skin') return new THREE.MeshToonMaterial({ name: m.name, color: m.color.clone().multiplyScalar(1.55), gradientMap: TOON_SOFT, vertexColors: !!m.vertexColors });   // 皮膚的陰影放淡
   return new THREE.MeshToonMaterial({ color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1), map: m.map || null,
-    gradientMap: TOON_GRAD, vertexColors: !!m.vertexColors, transparent: m.transparent, alphaTest: m.alphaTest, side: m.side,
+    name: m.name, gradientMap: TOON_GRAD, vertexColors: !!m.vertexColors, transparent: m.transparent, alphaTest: m.alphaTest, side: m.side,
     emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0, 0, 0), emissiveMap: m.emissiveMap || null });
 }
 const OUTLINE_MAT = new THREE.MeshBasicMaterial({ color: 0x3a2418, side: THREE.BackSide });
-OUTLINE_MAT.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += normalize( normal ) * 0.014;'); };
+OUTLINE_MAT.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += normalize( normal ) * 0.005;'); };
 function addOutline(o) {
   if (!o.isSkinnedMesh) return;
   const ol = new THREE.SkinnedMesh(o.geometry, OUTLINE_MAT);
@@ -614,42 +621,15 @@ const STYLE_DEFS = {
 };
 // 繪本：沿用寫實風格的角色與動畫，改成大頭短身的比例、卡通著色與描邊
 STYLE_DEFS.story = { ...STYLE_DEFS.real, label: '繪本', scale: 0.82, headScale: 1.35, toon: true, runSpeed: 3.9, backSpeed: 1.7,
-  defaults: ['tabi', 'mannequinF'],
+  defaults: ['tabi', 'rival'],
   chars: {
     // 原創的 Q 版角色：身體用木人的骨架縮短手腳，頭是程式做出來的（大圓頭、大眼睛、短髮、圍巾）
-    tabi: { name: '小旅人', file: 'mannequin-female', weapon: 'sword_B', shield: 'shield_A', pelvis: 0.6,
-      chibi: { limbs: { thigh_l: 0.6, thigh_r: 0.6, upperarm_l: 0.72, upperarm_r: 0.72 },
-        colors: { torso: 0x4f8f7a, armR: 0xf3d2b5, armL: 0xf3d2b5, legR: 0x5b3a2e, legL: 0x5b3a2e } } },
+    // 原創角色，用 Blender 做的模型（來源腳本在 tools/blender/），骨架比例比其他角色小
+    tabi: { name: '小旅人', file: 'tabi', weapon: 'sword_B', shield: 'shield_A', pelvis: 0.599, scale: 1.0, gear: 0.85, ownHead: true },
+    rival: { name: '阿烈', file: 'rival', weapon: 'axe_A', shield: 'shield_B', pelvis: 0.599, scale: 1.06, gear: 0.85, ownHead: true },
     ...STYLE_DEFS.real.chars,
   } };
-// Q 版角色的頭：幾個簡單的形狀合成一個網格，用頂點顏色上色（整顆頭是一個部位，被砍下來時也是一整顆）
-function chibiHeadGeo() {
-  const parts = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
-  const add = (g, color, pos, scale = [1, 1, 1], rot = [0, 0, 0]) => {
-    g = g.toNonIndexed(); g.applyMatrix4(M.compose(new THREE.Vector3(...pos), Q.setFromEuler(E.set(...rot)), new THREE.Vector3(...scale)));
-    const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
-    g.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(g);
-  };
-  const ball = (r = 1) => new THREE.SphereGeometry(r, 28, 20);
-  const SKIN = 0xf6d7bb, HAIR = 0x3d3a66, EYE = 0x3a2a22, SCARF = 0xc8473a;
-  add(ball(0.2), SKIN, [0, 0, 0], [1.06, 0.96, 1]);                                         // 臉
-  add(new THREE.SphereGeometry(0.212, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), HAIR, [0, 0.012, -0.012], [1.08, 1.02, 1.06], [-0.42, 0, 0]);   // 頭髮
-  for (const x of [-1, 1]) {
-    add(ball(0.07), HAIR, [x * 0.175, -0.05, 0.02], [0.7, 1.5, 1]);                         // 兩側的髮束
-    add(ball(0.03), SKIN, [x * 0.205, -0.02, 0.0], [0.6, 1, 0.8]);                          // 耳朵
-    add(ball(0.045), EYE, [x * 0.085, -0.025, 0.172], [0.85, 1.25, 0.35]);                  // 眼睛
-    add(ball(0.014), 0xffffff, [x * 0.085 + 0.014, 0.0, 0.19], [1, 1, 0.5]);                // 眼睛的反光
-    add(ball(0.03), 0xf0a59a, [x * 0.135, -0.075, 0.158], [1.2, 0.6, 0.3]);                 // 腮紅
-  }
-  add(ball(0.012), 0xa0503c, [0, -0.095, 0.19], [1.6, 0.7, 0.5]);                           // 嘴
-  add(new THREE.ConeGeometry(0.03, 0.11, 10), HAIR, [0.02, 0.235, 0.0], [1, 1, 1], [0, 0, -0.5]);   // 頭頂翹起來的一撮
-  for (let i = 0; i < 5; i++) add(ball(0.06), HAIR, [(i - 2) * 0.075, 0.105 - Math.abs(i - 2) * 0.012, 0.165 - Math.abs(i - 2) * 0.02], [0.75, 0.7, 0.45]);   // 瀏海
-  add(new THREE.TorusGeometry(0.12, 0.05, 10, 24), SCARF, [0, -0.2, 0.0], [1, 1, 0.8], [Math.PI / 2, 0, 0]);   // 圍巾
-  add(new THREE.BoxGeometry(0.07, 0.2, 0.03), SCARF, [0.07, -0.3, -0.1], [1, 1, 1], [0.25, 0, -0.15]);         // 圍巾垂下來的一段
-  return mergeGeometries(parts);
-}
-let CHIBI_HEAD = null;
+
 let STYLE = 'real';
 try { const saved = localStorage.getItem('aifight.style'); if (saved && STYLE_DEFS[saved]) STYLE = saved; } catch (err) { /* 沒有儲存空間也沒關係 */ }
 const ASSETS = {};               // ASSETS[風格] = { models, props, clips, limp }
@@ -770,6 +750,7 @@ const RED = new THREE.Color(0x8a1010);
 const TINT = [0, 0.4, 0.7, 0.95];
 const tmpV = new THREE.Vector3(), tmpBox = new THREE.Box3();
 
+const HQ1 = new THREE.Quaternion(), HQ2 = new THREE.Quaternion(), HQ3 = new THREE.Quaternion(), HV1 = new THREE.Vector3(), HV2 = new THREE.Vector3();
 class Fighter {
   // isPlayer：這台裝置上自己操作的角色；kind：外觀；isAI：由電腦控制；idx：0 房主、1 另一方
   constructor(isPlayer, kind, isAI = !isPlayer, idx = isPlayer ? 0 : 1) {
@@ -778,9 +759,15 @@ class Fighter {
     this.label = '§' + idx;
     const S = STYLE_DEFS[STYLE], A = ASSETS[STYLE];
     this.S = S; this.A = A; this.style = STYLE;
+    if (S.chars[kind] && S.chars[kind].ownHead) {
+      // 這個角色的骨架比例和其他人不同：動畫只套用旋轉（骨盆的位移保留），骨頭長度用模型自己的
+      if (!A.clipsOwnBones) { A.clipsOwnBones = {}; for (const k in A.clips) { const c = A.clips[k].clone();
+        c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name) || /^(pelvis|root)\./.test(t.name)); A.clipsOwnBones[k] = c; } }
+      this.A = Object.assign(Object.create(A), { clips: A.clipsOwnBones });
+    }
     this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
     const model = SkeletonUtils.clone(A.models[kind]);
-    model.scale.setScalar(S.scale); this.body.add(model); this.model = model;
+    model.scale.setScalar((S.chars[kind] && S.chars[kind].scale) || S.scale); this.body.add(model); this.model = model;
     const get = n => model.getObjectByName(n);
     for (const n of S.hide || []) { const o = get(n); if (o) o.visible = false; }
     this.slotR = get(S.bones.slotR); this.slotL = get(S.bones.slotL);
@@ -803,32 +790,15 @@ class Fighter {
     this.bones = { head: get(B.head), torso: get(B.torso), armR: get(B.armR), armL: get(B.armL), legR: get(B.legR), legL: get(B.legL) };
     this.armBones = { armR: S.armBones.armR.map(get), armL: S.armBones.armL.map(get) };
     model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-    const chibi = S.chars[kind] && S.chars[kind].chibi;
-    this.limbScale = null;
-    if (chibi) {
-      // 原本的頭藏起來，換成自己做的大頭，掛在頭的骨頭上並轉正
-      for (const o of this.partObjs.head) if (o) o.visible = false;
-      const head = new THREE.Mesh(CHIBI_HEAD || (CHIBI_HEAD = chibiHeadGeo()), new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_GRAD }));
-      const edge = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), OUTLINE_MAT); edge.scale.set(1.2, 1.12, 1.16); head.add(edge);
-      head.castShadow = true; model.updateMatrixWorld(true);
-      const hb = get(B.head), wq = hb.getWorldQuaternion(new THREE.Quaternion()), mq = model.getWorldQuaternion(new THREE.Quaternion());
-      head.quaternion.copy(wq.invert().multiply(mq));
-      head.position.copy(hb.worldToLocal(hb.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.15 * S.scale, 0.02 * S.scale))));
-      hb.add(head); this.partObjs.head = [head];
-      this.limbScale = Object.entries(chibi.limbs).map(([n, v]) => [get(n), v]).filter(e => e[0]);
-      head.scale.setScalar(1.12);
-      // 斗篷：蓋住身體，掛在胸口的骨頭上，算在軀幹這個部位裡
-      const cloak = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.3, 0.46, 20, 1, true), new THREE.MeshToonMaterial({ color: chibi.colors.torso, gradientMap: TOON_GRAD, side: THREE.DoubleSide }));
-      const hem = new THREE.Mesh(cloak.geometry, OUTLINE_MAT); hem.scale.set(1.07, 1.03, 1.07); cloak.add(hem);
-      const tb = get(B.torso); cloak.castShadow = true;
-      cloak.quaternion.copy(tb.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(mq));
-      cloak.position.copy(tb.worldToLocal(hb.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.2 * S.scale, 0))));
-      tb.add(cloak); this.partObjs.torso.push(cloak);
-      for (const g of [this.weapon, this.shield]) g.scale.multiplyScalar(0.95 / chibi.limbs.upperarm_r);
-      for (const k in chibi.colors) for (const o of this.partObjs[k]) if (o) { o.material = o.material.clone(); o.material.color.setHex(chibi.colors[k]); o.material.map = null; }
-    }
+    const cdef = S.chars[kind] || {};
+    this.limbScale = null; this.ownHead = !!cdef.ownHead;
+    // 大頭角色會自己把頭抬正：記下頭骨在站直時「朝上」的方向，之後每一格把它往世界的上方帶回去
+    this.headUp = null;
+    if (this.ownHead && this.bones.head) { model.updateMatrixWorld(true);
+      this.headUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.bones.head.getWorldQuaternion(new THREE.Quaternion()).invert()); }
+    if (cdef.gear) for (const g of [this.weapon, this.shield]) g.scale.multiplyScalar(cdef.gear);
     if (S.toon) {
-      for (const k of PART_KEYS) for (const o of this.partObjs[k]) if (o) { o.material = toonOf(o.material); addOutline(o); }
+      for (const k of PART_KEYS) for (const o of this.partObjs[k]) if (o) { const flat = FLAT_MATS.test(o.material.name); o.material = toonOf(o.material); if (!flat) addOutline(o); }
       for (const g of [this.weapon, this.shield]) g.traverse(o => { if (o.isMesh) o.material = toonOf(o.material); });
     }
     this.partMats = {};
@@ -1069,7 +1039,7 @@ class Fighter {
   // 把帶骨架的網格依目前姿勢固定成一般網格，當作掉落的斷肢
   bake(o) {
     o.updateWorldMatrix(true, false);
-    const mat = o.material.clone(); mat.emissive.setRGB(0, 0, 0);
+    const mat = o.material.clone(); if (mat.emissive) mat.emissive.setRGB(0, 0, 0);
     if (!o.isSkinnedMesh) {
       const d = new THREE.Mesh(o.geometry, mat);
       o.matrixWorld.decompose(d.position, d.quaternion, d.scale);
@@ -1171,8 +1141,14 @@ class Fighter {
     }
     this.mixer.update(dt);
     if (this.pelvisScale !== 1 && this.pelvis) this.pelvis.position.multiplyScalar(this.pelvisScale);
+    if (this.headUp && !this.dead && this.state !== 'down' && this.state !== 'dying') {
+      const hb = this.bones.head; hb.parent.updateWorldMatrix(true, false);
+      const pq = hb.parent.getWorldQuaternion(HQ1), wq = HQ2.copy(pq).multiply(hb.quaternion);
+      const cur = HV1.copy(this.headUp).applyQuaternion(wq), want = HV2.set(0, 1, 0).lerp(cur, 0.25).normalize();     // 抬回去四分之三
+      hb.quaternion.copy(pq.invert()).multiply(HQ3.setFromUnitVectors(cur, want).multiply(wq));
+    }
     if (this.limbScale) for (const [b, v] of this.limbScale) b.scale.setScalar(v);
-    else if (this.S.headScale && this.bones.head) this.bones.head.scale.setScalar(this.S.headScale);
+    else if (this.S.headScale && this.bones.head && !this.ownHead) this.bones.head.scale.setScalar(this.S.headScale);
     // 殘廢但沒斷的手臂：固定在下垂的待機姿勢
     for (const key of ['armR', 'armL']) {
       if (this.parts[key].level < 3 || this.dead) continue;
@@ -1749,7 +1725,7 @@ function applyGlow(raw) {
     if (f.flash[k] > 0) f.flash[k] -= raw;
     const w = f.flash[k] > 0 ? Math.min(1, f.flash[k] / 0.16) * 0.85 : 0;
     const aim = f === enemy && !enemy.dead && k === PART_KEYS[sel] ? pulse : 0;
-    for (const pm of f.partMats[k]) pm.m.emissive.setRGB(w + aim, w + aim * 0.85, w);
+    for (const pm of f.partMats[k]) if (pm.m.emissive) pm.m.emissive.setRGB(w + aim, w + aim * 0.85, w);
   }
   // 敵人預備出招時武器發紅光
   const ea = enemy.atk, wm = enemy.weaponMat;
