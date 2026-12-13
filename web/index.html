@@ -1140,7 +1140,13 @@ class Fighter {
         }
     }
     this.mixer.update(dt);
-    if (this.pelvisScale !== 1 && this.pelvis) this.pelvis.position.multiplyScalar(this.pelvisScale);
+    // 骨盆高度配合角色的腿長。動畫停在同一個姿勢時（舉盾、倒地不動），three.js 不會重寫骨盆位置，
+    // 所以只有在這一格真的寫入了新位置時才縮放；否則每一格重複縮放，角色會越飛越高或沉進地面。
+    if (this.pelvisScale !== 1 && this.pelvis) {
+      const pp = this.pelvis.position; if (!this.pelLast) this.pelLast = new THREE.Vector3(NaN, NaN, NaN);
+      if (!pp.equals(this.pelLast)) pp.multiplyScalar(this.pelvisScale);
+      this.pelLast.copy(pp);
+    }
     if (this.headUp && !this.dead && this.state !== 'down' && this.state !== 'dying') {
       const hb = this.bones.head; hb.parent.updateWorldMatrix(true, false);
       const pq = hb.parent.getWorldQuaternion(HQ1), wq = HQ2.copy(pq).multiply(hb.quaternion);
