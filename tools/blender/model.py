@@ -83,20 +83,13 @@ HR = Vector((0.190, 0.178, 0.180)); HC = Vector((0, J['head'].y - 0.012, J['head
 def ss(a, b, x): t = max(0.0, min(1.0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
 # Head profile, by height h (-1 chin .. +1 crown): half-width, and depth to the front and to the back.
 # Round skull, full cheeks that stay wide down to the mouth, then a quick taper to a small chin; flat face, skull reaching back.
-def prof(h):
-    if h >= 0:
-        c = math.sqrt(max(0.0, 1 - h * h)); return c, c * (1 - 0.14 * ss(0.7, 0.0, h)), c * 1.08
-    u = -h; base = max(0.0, 1 - u * u)
-    # cheeks stay round, then one smooth curve down to a small soft chin; the face recedes towards the chin instead of jutting forward
-    # wide cheeks, then a straighter line in to a small chin; the lower face is shallow so it does not stick out like a muzzle
-    side = base ** 0.30 * (1 - 0.30 * ss(0.60, 0.95, u)) * (1 + 0.04 * math.sin(math.pi * min(1, u / 0.6)))
-    front = 0.86 * base ** 0.36 * (1 - 0.04 * ss(0.0, 0.3, u)) * (1 - 0.36 * ss(0.30, 1.0, u)) + 0.022 * math.exp(-((u - 0.88) / 0.09) ** 2)
-    back = base ** 0.5 * (1.08 - 0.46 * ss(0.20, 0.9, u))
-    return side, front, back
-LOW = 0.90
-def face_n(h):                                # how square the front half of the cross-section is: 2 = round, higher = a flatter face plane
-    if h > 0.45: return 2.0
-    return 2.0 + 1.5 * ss(0.45, 0.05, h) * (1 - 0.6 * ss(0.55, 1.0, -h))
+def prof(h):                                  # simple round head: a ball, a touch fuller at the cheeks, a touch shallower at the face
+    c = math.sqrt(max(0.0, 1 - h * h))
+    if h >= 0: return c, c * 0.95, c * 1.05
+    u = -h
+    return c * (1 + 0.05 * math.sin(math.pi * u)), c * 0.95, c * (1.05 - 0.10 * ss(0.3, 1.0, u))
+LOW = 0.92
+def face_n(h): return 2.0                     # round cross-section all the way down
 def head_pt(h, a):                            # a: 0 = front, +pi/2 = character's left
     side, front, back = prof(h); c, s_ = math.cos(a), math.sin(a)
     if c > 0:
