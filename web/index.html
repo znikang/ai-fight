@@ -203,7 +203,6 @@
     <tr><td><b>C</b></td><td>踢擊</td></tr>
     <tr><td><b>滾輪 / Q E / 1–6</b></td><td>切換瞄準部位</td></tr>
     <tr><td><b>F</b></td><td>終結瀕死的敵人</td></tr>
-    <tr><td><b>Tab</b></td><td>鎖定開關</td></tr>
     <tr><td><b>滑鼠 / ← →</b></td><td>轉動鏡頭（先點一下畫面）</td></tr>
     <tr><td><b>N</b></td><td>下一個敵人（傷勢保留）</td></tr>
     <tr><td><b>H</b></td><td>休息治療（測試用）</td></tr>
@@ -273,7 +272,7 @@
   <button id="bKick" class="tb">踢</button>
   <button id="bExec" class="tb">終結</button>
   <div id="sysBtns">
-    <button id="bTarget">換目標</button><button id="bLock">鎖定</button><button id="bNext">下一個</button><button id="bRest">休息</button><button id="bReset">重來</button><button id="bMoves">招式</button><button id="bQuit">離開</button>
+    <button id="bTarget">換目標</button><button id="bNext">下一個</button><button id="bRest">休息</button><button id="bReset">重來</button><button id="bMoves">招式</button><button id="bQuit">離開</button>
   </div>
 </div>
 
@@ -1505,7 +1504,8 @@ function resetAll(soloN = SOLO_N) {
 // 輸入
 // ---------------------------------------------------------------------
 const keys = {};
-let camYaw = 0, camPitch = 0.55, lockOn = true, sel = 1;
+let camYaw = 0, camPitch = 0.55, sel = 1;
+const lockOn = false;      // 已拿掉「鎖定敵人」：鏡頭自己轉，往哪推就往哪走。出招時敵人在近距離內仍會自動轉向他
 let mouseBlock = false, mouseHeld = false, holdStart = 0, touchBlock = false, buffered = null;
 const joy = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
 const isTouch = () => document.body.classList.contains('touch');
@@ -1521,7 +1521,6 @@ function actExecute() {
   if (NET.mode === 'guest') { NET.send({ t: 'act', k: 'exec', tg: enemy.idx }); return; }
   if (!player.startExecute(enemy) && enemy.state === 'dying' && !enemy.dead) say('太遠了，靠近一點再終結');
 }
-function actLock() { lockOn = !lockOn; say(lockOn ? '鎖定敵人' : '解除鎖定'); }
 function actRestart() {                       // 單人：全部重來；對戰：再來一場（由房主開，新加入的人這時候上場）
   if (NET.mode === 'guest') { NET.send({ t: 'act', k: 'rematch' }); say('已向房主要求再來一場'); return; }
   if (NET.mode === 'host') { startMatch(); return; }
@@ -1576,7 +1575,6 @@ window.addEventListener('keydown', e => {
     case 'Escape': if (!paused) leaveGame(); break;
     case 'KeyM': muted = !muted; say(muted ? '已靜音' : '音效開啟'); break;
     case 'KeyF': actExecute(); break;
-    case 'Tab': actLock(); break;
     case 'KeyT': actTarget(); break;
     case 'KeyQ': sel = (sel + PART_KEYS.length - 1) % PART_KEYS.length; break;
     case 'KeyE': sel = (sel + 1) % PART_KEYS.length; break;
@@ -1675,7 +1673,7 @@ window.addEventListener('touchstart', () => document.body.classList.add('touch')
   help.addEventListener('pointerdown', () => help.classList.remove('show'));
   tap('bExec', () => actExecute());
   tap('bTarget', () => actTarget());
-  tap('bLock', () => actLock()); tap('bNext', () => actNext()); tap('bRest', () => actRest()); tap('bReset', () => actRestart());
+  tap('bNext', () => actNext()); tap('bRest', () => actRest()); tap('bReset', () => actRestart());
   const bb = $('bBlock');
   bb.addEventListener('pointerdown', e => {
     e.preventDefault(); touchBlock = true; bb.classList.add('on');
@@ -1721,7 +1719,7 @@ function doRemoteAct(f, o, a) {
       if (t === 'light' && f.state === 'block' && f.hasShield()) t = 'bash';
       else if (t === 'light' && f.sprinting) opt.dash = true;
       const oldYaw = f.yaw;
-      if (!o.dead) f.yaw = Math.atan2(o.x - f.x, o.z - f.z);
+      if (!o.dead && f.distTo(o) < 4.5) f.yaw = Math.atan2(o.x - f.x, o.z - f.z);
       const ok = f.startAttack(t, a.part, o, opt);
       if (!ok) f.yaw = oldYaw;
       return ok;
@@ -1748,9 +1746,7 @@ function controlRemote(f, dt) {
   let dx = r.mx, dz = r.mz; const len = Math.hypot(dx, dz);
   if (len > 1) { dx /= len; dz /= len; }
   if (len > 0.15 && (f.state === 'idle' || f.state === 'block' || f.state === 'attack')) f.move(dx, dz, dt, r.sprint);
-  if (o && !o.dead && (f.state === 'idle' || f.state === 'block' || (f.state === 'attack' && f.stateT < f.atk.wind * CFG.attack.commitAt))) {
-    f.yaw = turnToward(f.yaw, Math.atan2(o.x - f.x, o.z - f.z), 10 * dt);
-  }
+  if (len > 0.15 && (f.state === 'idle' || f.state === 'block')) f.yaw = turnToward(f.yaw, Math.atan2(dx, dz), 10 * dt);   // 沒有鎖定：面向移動的方向
 }
 function pickPart() {
   const w = CFG.ai.aimWeights; let total = 0;
@@ -1872,7 +1868,7 @@ const updMeDoll = makeDoll(document.getElementById('meDoll'), false);
 const barFill = document.getElementById('barFill'), barLost = document.getElementById('barLost');
 const bTarget = document.getElementById('bTarget'), rosterEl = document.getElementById('roster'), foeTitle = document.querySelector('#foe .title');
 let rosterKey = '';
-const bExec = document.getElementById('bExec'), bNext = document.getElementById('bNext'), bRest = document.getElementById('bRest'), bLock = document.getElementById('bLock');
+const bExec = document.getElementById('bExec'), bNext = document.getElementById('bNext'), bRest = document.getElementById('bRest');
 const tele = document.getElementById('tele'), teleRing = document.getElementById('teleRing'), teleTxt = document.getElementById('teleTxt'), teleSub = document.getElementById('teleSub');
 const staText = document.getElementById('staText'), aimEl = document.getElementById('aim'), banner = document.getElementById('banner');
 
@@ -1910,7 +1906,7 @@ function updateHud() {
   barLost.style.width = ((S.max - cap) / S.max * 100) + '%';
   barFill.className = p.stamina <= 0.5 ? 'zero' : p.stamina < cap * S.lowRatio ? 'low' : '';
   staText.textContent = `${Math.round(p.stamina)} / ${Math.round(cap)}` + (isTouch() ? '' : '（疲勞使上限下降）');
-  aimEl.innerHTML = `瞄準：<b>${CFG.parts[PART_KEYS[sel]].name}</b>${lockOn ? '' : '（未鎖定）'}`;
+  aimEl.innerHTML = `瞄準：<b>${CFG.parts[PART_KEYS[sel]].name}</b>`;
   const tc = isTouch();
   let msg = '';
   const net = NET.mode !== 'solo', many = multi(), again = tc ? '點上方「重來」再戰' : '按 R 再來一場';
@@ -1933,7 +1929,6 @@ function updateHud() {
     bNext.style.display = over && !p.dead && !net && !many ? '' : 'none';
     bRest.style.display = over && !p.dead && !net && !many ? '' : 'none';
     bTarget.style.display = many ? '' : 'none';
-    bLock.textContent = lockOn ? '鎖定中' : '未鎖定';
   }
   // 多人：上方一排名牌，看得出誰還在、自己正對著誰；點名牌可以直接換目標
   const key = many ? F.map(f => f.idx + (f.dead ? 'x' : f.state === 'dying' ? 'd' : '') + (f === p ? 'm' : '') + (f === (p.dead ? spec : e) ? 't' : '')).join('|') : '';
