@@ -838,7 +838,7 @@ class Fighter {
       if (ua && la && hd && mesh) {
         mesh.geometry.computeBoundingBox(); const sz = mesh.geometry.boundingBox.getSize(new THREE.Vector3());
         const thin = sz.x <= sz.y && sz.x <= sz.z ? new THREE.Vector3(1, 0, 0) : sz.y <= sz.z ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);   // 盾最薄的方向就是盾面朝的方向
-        this.shieldArm = { ua, la, mesh, thin, ax1: la.position.clone().normalize(), ax2: hd.position.clone().normalize() };
+        this.shieldArm = { ua, la, hd, mesh, thin, center: mesh.geometry.boundingBox.getCenter(new THREE.Vector3()), out: 0, ax1: la.position.clone().normalize(), ax2: hd.position.clone().normalize() };
       }
       // 踢的時候，拿劍的手照大人的動畫會往前伸，劍比腿還長，看起來像在刺。改成把劍收到身體後下方
       const ur = get('upperarm_r'), lr = get('lowerarm_r'), hr = get('hand_r');
@@ -920,13 +920,19 @@ class Fighter {
     const before = SQ5.copy(la.quaternion);
     const [pq2, nw2] = this.aimArm(A, d1, d2, w);
     la.quaternion.copy(SQ4.copy(pq2).invert().multiply(nw2));
-    // 繞著前臂轉，讓盾面朝前（盾的哪一面朝前都可以，挑轉得少的那一面）
-    const n = SV5.copy(A.thin).applyQuaternion(A.mesh.getWorldQuaternion(SQ6));
+    // 繞著前臂轉，讓盾的外面朝前
+    // 盾的外面：盾的中心相對於握把（手）偏向的那一側。只算一次
+    if (!A.out) {
+      A.mesh.updateWorldMatrix(true, false); A.hd.updateWorldMatrix(true, false);
+      const g = A.mesh.worldToLocal(A.hd.getWorldPosition(SV5));
+      const dlt = SV6.copy(A.center).sub(g).dot(A.thin);
+      A.out = Math.abs(dlt) > 1e-4 ? Math.sign(dlt) : 1;
+    }
+    const n = SV5.copy(A.thin).multiplyScalar(A.out).applyQuaternion(A.mesh.getWorldQuaternion(SQ6));
     const np = n.addScaledVector(d2, -n.dot(d2)), fp = SV6.copy(fwd).addScaledVector(d2, -fwd.dot(d2));
     if (np.lengthSq() > 1e-6 && fp.lengthSq() > 1e-6) {
       np.normalize(); fp.normalize();
       let ang = Math.atan2(SV3.crossVectors(np, fp).dot(d2), np.dot(fp));
-      if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
       la.quaternion.copy(SQ4.copy(pq2).invert().multiply(SQ6.setFromAxisAngle(d2, ang).multiply(nw2)));
     }
     la.quaternion.copy(before.slerp(la.quaternion, w));
@@ -1277,6 +1283,12 @@ class Fighter {
     }
     this.body.rotation.x = lerp(this.body.rotation.x, lean, k);
     this.body.rotation.z = lerp(this.body.rotation.z, sway, k);
+    // 大頭角色翻滾、倒地時頭會鑽進地面：量頭和骨盆的高度，太低就把整個身體墊高
+    if (this.ownHead && this.bones.head && this.pelvis) {
+      const by = this.body.position.y, hy = this.bones.head.getWorldPosition(HV1).y - by, py = this.pelvis.getWorldPosition(HV2).y - by;
+      drop += Math.max(0, 0.24 - hy, 0.13 - py);
+      this.body.position.y = lerp(by, drop, Math.min(1, k * 1.6));
+    } else
     this.body.position.y = lerp(this.body.position.y, drop, k);
     this.root.rotation.y = this.yaw;
     for (const key of PART_KEYS) {
@@ -1962,22 +1974,24 @@ function applyGlow(raw) {
   if (hurt > 0) hurt = Math.max(0, hurt - raw * 1.6);
   hurtEl.style.opacity = hurt;
 }
-const camPos = new THREE.Vector3(); let camInit = false;
+const camPos = new THREE.Vector3(); let camInit = false, camK = 1;   // camK：跟著小個子角色時鏡頭靠近一些，不然角色在畫面上太小，一閃就找不到
 function updateCamera(dt, raw) {
   const p = spec || player, tg = spec ? spec.foe : enemy;          // 被淘汰後鏡頭跟著正在看的人
   if (lockOn && tg && tg !== p && !tg.dead) camYaw = turnToward(camYaw, Math.atan2(tg.x - p.x, tg.z - p.z) + CFG.camLockOffset, 5 * dt);
   else { if (keys.ArrowLeft) camYaw += 2.2 * dt; if (keys.ArrowRight) camYaw -= 2.2 * dt; }
   if (keys.ArrowUp) camPitch = clamp(camPitch + dt, 0.05, 1.0);
   if (keys.ArrowDown) camPitch = clamp(camPitch - dt, 0.05, 1.0);
-  const fx = Math.sin(camYaw), fz = Math.cos(camYaw), rx = -fz, rz = fx, d = camera.aspect < 1 ? 7.6 : 5.8;
+  const fx = Math.sin(camYaw), fz = Math.cos(camYaw), rx = -fz, rz = fx;
+  camK += ((p.ownHead ? 0.66 : 1) - camK) * (camInit ? Math.min(1, raw * 4) : 1);
+  const d = (camera.aspect < 1 ? 7.6 : 5.8) * camK;
   const back = Math.cos(camPitch) * d, up = Math.sin(camPitch) * d;
-  const side = camera.aspect < 1 ? 0.5 : 1.0;
-  projV.set(p.x - fx * back + rx * side, 1.5 + up, p.z - fz * back + rz * side);
+  const side = (camera.aspect < 1 ? 0.5 : 1.0) * camK;
+  projV.set(p.x - fx * back + rx * side, 1.5 * camK + up, p.z - fz * back + rz * side);
   if (!camInit) { camPos.copy(projV); camInit = true; } else camPos.lerp(projV, 1 - Math.exp(-raw * 14));
   if (shake > 0) shake = Math.max(0, shake - raw * 1.6);
   const sh = shake * shake * 1.6;
   camera.position.set(camPos.x + rand(-sh, sh), camPos.y + rand(-sh, sh), camPos.z + rand(-sh, sh));
-  camera.lookAt(p.x + fx * 2.2, 1.1, p.z + fz * 2.2);
+  camera.lookAt(p.x + fx * 2.2 * camK, 1.1 * camK, p.z + fz * 2.2 * camK);
 }
 
 // ---------------------------------------------------------------------
