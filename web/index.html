@@ -1451,12 +1451,21 @@ function retarget() {
   if (player.dead && multi()) { if (!spec || spec.dead || !F.includes(spec)) spec = F.find(f => !f.dead && f !== player) || null; }
   else spec = null;
 }
+// 多人、沒有鎖定：出手時自動打「鏡頭正對著、又夠近」的那個人，不用先選。手動選了目標的話，四秒內照手動的
+let pinUntil = 0;
+function smartTarget() {
+  if (!multi() || player.dead || performance.now() < pinUntil) return;
+  const score = o => player.distTo(o) + 1.6 * Math.abs(angDiff(Math.atan2(o.x - player.x, o.z - player.z), camYaw));
+  let best = null, bs = 1e9;
+  for (const o of F) { if (o === player || o.dead) continue; const v = score(o); if (v < bs) { bs = v; best = o; } }
+  if (best && best !== enemy && (!enemy || enemy.dead || enemy === player || bs < score(enemy) - 0.6)) { enemy = best; player.foe = best; }
+}
 function actTarget() {                           // 換一個人打；被淘汰後是換一個人看
   if (!multi()) return;
   const cur = player.dead ? spec : enemy, list = F.filter(f => f !== player && !f.dead);
   if (!list.length) return;
   const next = list[(list.indexOf(cur) + 1) % list.length];
-  if (player.dead) spec = next; else { enemy = next; player.foe = next; }
+  if (player.dead) spec = next; else { enemy = next; player.foe = next; pinUntil = performance.now() + 4000; }
   say((player.dead ? '觀看' : '目標：') + labelOf(next.idx));
 }
 function spawnEnemy() {                          // 單人：把倒下的對手換成新的
@@ -1539,6 +1548,7 @@ function actRest() {
 
 function playerAttack(type, fromBuffer = false) {
   const p = player; if (p.dead) return false;
+  smartTarget();
   if (NET.mode === 'guest') { NET.send({ t: 'act', k: type, part: PART_KEYS[sel], tg: enemy.idx }); return true; }
   const oldYaw = p.yaw;
   if (!enemy.dead && (lockOn || p.distTo(enemy) < 4.5)) p.yaw = Math.atan2(enemy.x - p.x, enemy.z - p.z);
@@ -1848,7 +1858,14 @@ function makeDoll(svg, mirror, onPick) {
     const t = document.createElementNS(ns, 'text');
     t.setAttribute('x', x + w / 2); t.setAttribute('y', y + h / 2);
     svg.appendChild(r); svg.appendChild(t); el[k] = { r, t };
-    if (onPick) r.addEventListener('pointerdown', e => { e.preventDefault(); onPick(k); });
+    if (onPick) {                        // 點一下：選這個部位並輕攻擊；按住：重攻擊
+      let timer = 0, down = false;
+      const end = fire => { if (!down) return; down = false; clearTimeout(timer); if (fire) onPick(k, 'light'); };
+      r.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); onPick(k, 'pick'); down = true;
+        clearTimeout(timer); timer = setTimeout(() => { if (down) { down = false; onPick(k, 'heavy'); } }, 320); });
+      r.addEventListener('pointerup', e => { e.preventDefault(); e.stopPropagation(); end(true); });
+      r.addEventListener('pointercancel', () => end(false)); r.addEventListener('pointerleave', () => end(false));
+    }
   }
   return function update(parts, selected) {
     for (const k of PART_KEYS) {
@@ -1863,7 +1880,7 @@ function makeDoll(svg, mirror, onPick) {
     }
   };
 }
-const updFoeDoll = makeDoll(document.getElementById('foeDoll'), true, k => { sel = PART_KEYS.indexOf(k); });
+const updFoeDoll = makeDoll(document.getElementById('foeDoll'), true, (k, how) => { sel = PART_KEYS.indexOf(k); if (how !== 'pick' && !paused && running) playerAttack(how); });
 const updMeDoll = makeDoll(document.getElementById('meDoll'), false);
 const barFill = document.getElementById('barFill'), barLost = document.getElementById('barLost');
 const bTarget = document.getElementById('bTarget'), rosterEl = document.getElementById('roster'), foeTitle = document.querySelector('#foe .title');
@@ -1938,7 +1955,7 @@ function updateHud() {
       const c = document.createElement('span'); c.textContent = (f === p ? '你' : SLOT[f.idx].name) + (f.dead ? ' ✕' : f.state === 'dying' ? ' 瀕死' : '');
       c.style.borderColor = SLOT[f.idx].css; c.style.color = SLOT[f.idx].css;
       c.className = (f.dead ? 'out ' : '') + (f === (p.dead ? spec : e) ? 'tg' : '');
-      if (f !== p && !f.dead) c.addEventListener('pointerdown', ev => { ev.preventDefault(); if (p.dead) spec = f; else { enemy = f; p.foe = f; } });
+      if (f !== p && !f.dead) c.addEventListener('pointerdown', ev => { ev.preventDefault(); if (p.dead) spec = f; else { enemy = f; p.foe = f; pinUntil = performance.now() + 4000; } });
       rosterEl.appendChild(c);
     }
     foeTitle.textContent = many ? labelOf(e.idx) : '敵人'; foeTitle.style.color = many ? SLOT[e.idx].css : '';
