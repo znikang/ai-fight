@@ -781,6 +781,8 @@ const TINT = [0, 0.4, 0.7, 0.95];
 const tmpV = new THREE.Vector3(), tmpBox = new THREE.Box3();
 
 const HQ1 = new THREE.Quaternion(), HQ2 = new THREE.Quaternion(), HQ3 = new THREE.Quaternion(), HV1 = new THREE.Vector3(), HV2 = new THREE.Vector3();
+const SV1 = new THREE.Vector3(), SV2 = new THREE.Vector3(), SV3 = new THREE.Vector3(), SV4 = new THREE.Vector3(), SV5 = new THREE.Vector3(), SV6 = new THREE.Vector3();
+const SQ1 = new THREE.Quaternion(), SQ2 = new THREE.Quaternion(), SQ3 = new THREE.Quaternion(), SQ4 = new THREE.Quaternion(), SQ5 = new THREE.Quaternion(), SQ6 = new THREE.Quaternion();
 class Fighter {
   // isPlayer：這台裝置上自己操作的角色；kind：外觀；isAI：由電腦控制；idx：0 房主、1 另一方
   constructor(isPlayer, kind, isAI = !isPlayer, idx = isPlayer ? 0 : 1) {
@@ -827,6 +829,39 @@ class Fighter {
     this.limbScale = null; this.ownHead = !!cdef.ownHead;
     // 大頭角色會自己把頭抬正：記下頭骨在站直時「朝上」的方向，之後每一格把它往世界的上方帶回去
     this.headUp = null;
+    // 手短頭大的角色：一般的舉盾動畫是照大人的比例做的，手會舉到頭上。
+    // 這些角色舉盾時身體維持待機姿勢，拿盾的手直接擺到胸前（上臂往前下方、前臂橫過胸口），再把盾面轉向正前方
+    this.shieldArm = null; this.blockMix = 0;
+    if (cdef.ownHead) {
+      const ua = get('upperarm_l'), la = get('lowerarm_l'), hd = get('hand_l');
+      let mesh = null; this.shield.traverse(o => { if (o.isMesh && !mesh) mesh = o; });
+      if (ua && la && hd && mesh) {
+        mesh.geometry.computeBoundingBox(); const sz = mesh.geometry.boundingBox.getSize(new THREE.Vector3());
+        const thin = sz.x <= sz.y && sz.x <= sz.z ? new THREE.Vector3(1, 0, 0) : sz.y <= sz.z ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);   // 盾最薄的方向就是盾面朝的方向
+        this.shieldArm = { ua, la, mesh, thin, ax1: la.position.clone().normalize(), ax2: hd.position.clone().normalize() };
+      }
+      // 踢的時候，拿劍的手照大人的動畫會往前伸，劍比腿還長，看起來像在刺。改成把劍收到身體後下方
+      const ur = get('upperarm_r'), lr = get('lowerarm_r'), hr = get('hand_r');
+      if (ur && lr && hr) this.swordArm = { ua: ur, la: lr, ax1: lr.position.clone().normalize(), ax2: hr.position.clone().normalize() };
+    }
+    this.kickMix = 0;
+    // 大頭角色會自己把頭抬正：記下頭骨在站直時「朝上」的方向，之後每一格把它往世界的上方帶回去
+    this.headUp = null;
+    // 手短頭大的角色：一般的舉盾動畫是照大人的比例做的，手會舉到頭上。改用別的動畫停在某一格當成舉盾的姿勢
+    this.blockPose = cdef.blockPose || null;
+    // 大頭角色會自己把頭抬正：記下頭骨在站直時「朝上」的方向，之後每一格把它往世界的上方帶回去
+    this.headUp = null;
+    // 手短頭大的角色：舉盾的動畫是照大人的比例做的，手會舉到頭上。把手臂往待機姿勢拉回一部分，盾才會擋在身體前面
+    this.armMix = null; this.blockMix = 0;
+    if (this.ownHead && A.clips.idle) {
+      const idle = {}; for (const t of A.clips.idle.tracks) if (t.name.endsWith('.quaternion')) idle[t.name.slice(0, -11)] = t.values;
+      const K = cdef.blockArms || { l: 0.5, r: 0.75 };
+      this.armMix = [];
+      for (const side of ['l', 'r']) for (const n of ['clavicle', 'upperarm', 'lowerarm', 'hand']) {
+        const b = get(`${n}_${side}`), v = idle[`${n}_${side}`];
+        if (b && v) this.armMix.push([b, new THREE.Quaternion(v[0], v[1], v[2], v[3]), K[side]]);
+      }
+    }
     if (this.ownHead && this.bones.head) { model.updateMatrixWorld(true);
       this.headUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.bones.head.getWorldQuaternion(new THREE.Quaternion()).invert()); }
     if (cdef.gear) for (const g of [this.weapon, this.shield]) g.scale.multiplyScalar(cdef.gear);
@@ -864,6 +899,38 @@ class Fighter {
     this.slotR.add(this.weapon); this.weapon.visible = true; if (this.shield) this.shield.visible = true;
   }
   dispose() { scene.remove(this.root); }
+  // 把手臂擺到指定的方向（d1 上臂、d2 前臂，世界座標）；w 是混入的比例。回傳前臂的父骨頭與目標的世界旋轉，給盾牌轉面用
+  aimArm(A, d1, d2, w) {
+    const { ua, la } = A;
+    ua.parent.updateWorldMatrix(true, false);
+    const pq = ua.parent.getWorldQuaternion(SQ1), wq = SQ2.copy(pq).multiply(ua.quaternion);
+    const nw = SQ3.setFromUnitVectors(SV5.copy(A.ax1).applyQuaternion(wq), d1).multiply(wq);
+    ua.quaternion.slerp(SQ4.copy(pq).invert().multiply(nw), w);
+    const pq2 = SQ1.copy(pq).multiply(ua.quaternion), wq2 = SQ2.copy(pq2).multiply(la.quaternion);
+    const nw2 = SQ3.setFromUnitVectors(SV5.copy(A.ax2).applyQuaternion(wq2), d2).multiply(wq2);
+    if (A.mesh) return [pq2, nw2];
+    la.quaternion.slerp(SQ4.copy(pq2).invert().multiply(nw2), w);
+  }
+  // 把拿盾的手擺到胸前，盾面朝正前方；w 是混入的比例（0 到 1）
+  aimShield(w) {
+    const A = this.shieldArm, { la } = A, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+    const fwd = SV1.set(sy, 0, cy), lft = SV2.set(cy, 0, -sy);
+    const d1 = SV3.copy(fwd).multiplyScalar(0.62).addScaledVector(lft, 0.30); d1.y = -0.72; d1.normalize();          // 上臂：往前、往下、略往外
+    const d2 = SV4.copy(lft).multiplyScalar(-0.86).addScaledVector(fwd, 0.36); d2.y = 0.16; d2.normalize();         // 前臂：橫過胸口往另一邊、略往上
+    const before = SQ5.copy(la.quaternion);
+    const [pq2, nw2] = this.aimArm(A, d1, d2, w);
+    la.quaternion.copy(SQ4.copy(pq2).invert().multiply(nw2));
+    // 繞著前臂轉，讓盾面朝前（盾的哪一面朝前都可以，挑轉得少的那一面）
+    const n = SV5.copy(A.thin).applyQuaternion(A.mesh.getWorldQuaternion(SQ6));
+    const np = n.addScaledVector(d2, -n.dot(d2)), fp = SV6.copy(fwd).addScaledVector(d2, -fwd.dot(d2));
+    if (np.lengthSq() > 1e-6 && fp.lengthSq() > 1e-6) {
+      np.normalize(); fp.normalize();
+      let ang = Math.atan2(SV3.crossVectors(np, fp).dot(d2), np.dot(fp));
+      if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
+      la.quaternion.copy(SQ4.copy(pq2).invert().multiply(SQ6.setFromAxisAngle(d2, ang).multiply(nw2)));
+    }
+    la.quaternion.copy(before.slerp(la.quaternion, w));
+  }
   get x() { return this.root.position.x; }
   get z() { return this.root.position.z; }
   get staCap() { return this.maxStamina * (this.parts.torso.level >= 2 ? CFG.fx.torsoCapMul : 1); }
@@ -1140,6 +1207,7 @@ class Fighter {
       case 'block':
         if (this.blockHit > 0) this.blockHit -= dt;
         if (this.blockHit > 0 && C.blockHit) drive('blockHit', (0.3 - this.blockHit) / 0.3 * dur('blockHit') * 0.5, 0.04);
+        else if (this.shieldArm) drive('idle', 0, 0.08);
         else if (S.holdBlock) drive('block', Math.min(1, this.stateT / 0.14) * dur('block') * S.holdBlock, 0.06);
         else this.play('block', true, 0.1);
         break;
@@ -1179,6 +1247,20 @@ class Fighter {
       const pp = this.pelvis.position; if (!this.pelLast) this.pelLast = new THREE.Vector3(NaN, NaN, NaN);
       if (!pp.equals(this.pelLast)) pp.multiplyScalar(this.pelvisScale);
       this.pelLast.copy(pp);
+    }
+    if (this.shieldArm) {
+      this.blockMix += ((this.state === 'block' ? 1 : 0) - this.blockMix) * Math.min(1, dt * 14);
+      if (this.blockMix > 0.01) this.aimShield(this.blockMix);
+    }
+    if (this.swordArm) {
+      const kicking = this.state === 'attack' && this.atk && this.atk.type === 'kick' && this.stateT < this.atk.wind + this.atk.recover * 0.55;
+      this.kickMix += ((kicking ? 1 : 0) - this.kickMix) * Math.min(1, dt * (kicking ? 16 : 9));
+      if (this.kickMix > 0.01) {
+        const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), fwd = SV1.set(sy, 0, cy), lft = SV2.set(cy, 0, -sy);
+        const d1 = SV3.copy(fwd).multiplyScalar(-0.30).addScaledVector(lft, -0.42); d1.y = -0.85; d1.normalize();
+        const d2 = SV4.copy(fwd).multiplyScalar(-0.62).addScaledVector(lft, -0.30); d2.y = -0.55; d2.normalize();
+        this.aimArm(this.swordArm, d1, d2, this.kickMix);
+      }
     }
     if (this.headUp && !this.dead && this.state !== 'down' && this.state !== 'dying') {
       const hb = this.bones.head; hb.parent.updateWorldMatrix(true, false);
