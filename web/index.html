@@ -1455,7 +1455,8 @@ function retarget() {
 let pinUntil = 0;
 function smartTarget() {
   if (!multi() || player.dead || performance.now() < pinUntil) return;
-  const score = o => player.distTo(o) + 1.6 * Math.abs(angDiff(Math.atan2(o.x - player.x, o.z - player.z), camYaw));
+  // 打得到的距離內的人優先（就算在鏡頭後面）；都打不到時才看鏡頭對著誰
+  const score = o => { const d = player.distTo(o); return d + 0.8 * Math.abs(angDiff(Math.atan2(o.x - player.x, o.z - player.z), camYaw)) + (d > 4.5 ? 6 : 0); };
   let best = null, bs = 1e9;
   for (const o of F) { if (o === player || o.dead) continue; const v = score(o); if (v < bs) { bs = v; best = o; } }
   if (best && best !== enemy && (!enemy || enemy.dead || enemy === player || bs < score(enemy) - 0.6)) { enemy = best; player.foe = best; }
