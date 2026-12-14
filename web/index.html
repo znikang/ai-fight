@@ -65,6 +65,18 @@
   #menu.preview { background: rgba(12,13,15,0.25); justify-content: flex-start; padding-left: 4vw; }
   #menu.preview .card { background: rgba(29,32,35,0.9); }
   @media (max-aspect-ratio: 1/1) { #menu.preview { justify-content: center; align-items: flex-end; padding: 0 0 3vh; } }
+  /* 主選單要小：手機直放時靠下、橫放時靠左，把畫面留給角色預覽 */
+  #menu .row2 { display: flex; gap: 6px; } #menu .row2 button { flex: 1 1 0; } #menu .row2 button.narrow { flex: 0 0 64px; padding-left: 0; padding-right: 0; }
+  #menu .credit { font-size: 10px; line-height: 1.35; opacity: 0.55; margin: 6px 0 0; }
+  #menu .card.main { padding: 12px 16px; width: 330px; max-width: 92vw; }
+  #menu .card.main h1 { font-size: 18px; margin: 0; }
+  #menu .card.main #menuMain > p:first-child { margin: 2px 0 0; font-size: 12px; }
+  #menu .card.main button { margin-top: 6px; padding: 10px 8px; font-size: 14px; }
+  #menu .card.main .pick { margin-top: 6px; } #menu .card.main .pick button { width: 40px !important; padding: 9px 0 !important; } #menu .card.main .pick span { font-size: 13px; }
+  #menu .card.main #mNote:empty { display: none; }
+  @media (max-aspect-ratio: 1/1) { #menu.preview .card.main { max-height: 50vh; } }
+  @media (min-aspect-ratio: 1/1) { #menu.preview .card.main { width: min(330px, 42vw); max-height: calc(100vh - 12px); }
+    #menu.preview .card.main #menuMain > p:first-child { display: none; } }
   .pick { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
   .pick button { width: 46px !important; min-width: 0 !important; margin: 0 !important; padding: 11px 0 !important; flex: none; }
   .pick span { flex: 1; font-size: 14px; font-weight: 700; padding: 0 4px; }
@@ -215,15 +227,13 @@
   <div id="menuMain">
     <p>沒有血條：削弱部位、製造破綻，再一擊終結。</p>
     <button id="mSolo" class="primary">單人練習</button>
-    <button id="mHost">開房對戰（最多 4 人）</button>
-    <button id="mScan" hidden>掃 QR code 加入對戰</button>
-    <button id="mStyle"></button>
+    <div class="row2"><button id="mHost">開房（最多 4 人）</button><button id="mScan" hidden>掃碼加入</button></div>
+    <div class="row2"><button id="mStyle"></button><button id="mExit" class="narrow" hidden>離開</button></div>
     <div class="pick"><button id="mMePrev">◀</button><span id="mMe"></span><button id="mMeNext">▶</button></div>
     <div class="pick"><button id="mFoePrev">◀</button><span id="mFoe"></span><button id="mFoeNext">▶</button></div>
     <div class="pick"><button id="mCountLess">－</button><span id="mCount"></span><button id="mCountMore">＋</button></div>
-    <button id="mExit" hidden>離開遊戲</button>
     <p id="mNote"></p>
-    <p style="font-size:11px;opacity:0.6">Sintel、Jay © Blender Studio（CC-BY）；其他寫實角色、動畫與武器取自 Mesh2Motion（CC0，作者 Quaternius、elbolilloduro、Kenney）；可愛角色 KayKit（CC0）</p>
+    <p class="credit">Sintel、Jay © Blender Studio（CC-BY）；其他寫實角色、動畫與武器取自 Mesh2Motion（CC0，作者 Quaternius、elbolilloduro、Kenney）；可愛角色 KayKit（CC0）</p>
   </div>
   <div id="menuLobby" hidden>
     <p id="lobbyHint">請其他人（最多 3 位）連上同一個 Wi-Fi，用 App 的「掃 QR code 加入對戰」掃這個 QR code；沒裝 App 也可以用手機相機掃，在瀏覽器裡玩。</p>
@@ -2022,6 +2032,7 @@ function showMenu(which) {                  // which：'main'、'lobby'、'join'
   paused = !!which;
   for (const k of ['main', 'lobby', 'join']) $id('menu' + k[0].toUpperCase() + k.slice(1)).hidden = k !== which;
   menuEl.querySelector('.card').classList.toggle('lobby', which === 'lobby');
+  menuEl.querySelector('.card').classList.toggle('main', which === 'main');
   previewing = which === 'main';
   menuEl.classList.toggle('preview', previewing);
   if (previewing) preview();
@@ -2030,13 +2041,14 @@ function showMenu(which) {                  // which：'main'、'lobby'、'join'
 function preview() {
   NET.mode = 'solo'; resetAll(1);
   player.root.position.set(-0.75, 0, 0); player.yaw = 0.4; enemy.root.position.set(0.75, 0, 0); enemy.yaw = -0.4;
-  if (camera.aspect < 1) { camera.position.set(0, 1.7, 7.4); camera.lookAt(0, 0.35, 0); }
-  else { camera.position.set(-1.0, 1.3, 4.8); camera.lookAt(-1.0, 0.95, 0); }
+  // 鏡頭對著選單沒蓋到的那一塊：直放時角色在上半部，橫放時在右邊
+  if (camera.aspect < 1) { camera.position.set(0, 1.25, 6.6); camera.lookAt(0, -0.85, 0); }
+  else { const sh = 0.80 + 0.75 * Math.min(1, 1.9 / camera.aspect); camera.position.set(-sh, 1.25, 4.6); camera.lookAt(-sh, 0.95, 0); }
   updateHud(); updatePickLabels();
 }
 function updatePickLabels() {
   const def = STYLE_DEFS[STYLE];
-  $id('mStyle').textContent = `角色風格：${def.label}（點一下切換）`;
+  $id('mStyle').textContent = `角色風格：${def.label} ⟳`;
   $id('mMe').textContent = '你：' + def.chars[PICK[STYLE][0]].name;
   $id('mFoe').textContent = '單人對手：' + def.chars[PICK[STYLE][1]].name;
   $id('mCount').textContent = `單人對手數量：${SOLO_N}`;
