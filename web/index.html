@@ -832,7 +832,7 @@ class Fighter {
     // 手短頭大的角色：一般的舉盾動畫是照大人的比例做的，手會舉到頭上。
     // 這些角色舉盾時身體維持待機姿勢，拿盾的手直接擺到胸前（上臂往前下方、前臂橫過胸口），再把盾面轉向正前方
     this.shieldArm = null; this.blockMix = 0;
-    if (cdef.ownHead) {
+    if (!S.native && this.shield) {       // 所有用這副骨架的角色都一樣：原本的格擋動畫是舉劍擋，盾會舉到頭邊、內面朝前
       const ua = get('upperarm_l'), la = get('lowerarm_l'), hd = get('hand_l');
       let mesh = null; this.shield.traverse(o => { if (o.isMesh && !mesh) mesh = o; });
       if (ua && la && hd && mesh) {
@@ -842,7 +842,7 @@ class Fighter {
       }
       // 踢的時候，拿劍的手照大人的動畫會往前伸，劍比腿還長，看起來像在刺。改成把劍收到身體後下方
       const ur = get('upperarm_r'), lr = get('lowerarm_r'), hr = get('hand_r');
-      if (ur && lr && hr) this.swordArm = { ua: ur, la: lr, ax1: lr.position.clone().normalize(), ax2: hr.position.clone().normalize() };
+      if (cdef.ownHead && ur && lr && hr) this.swordArm = { ua: ur, la: lr, ax1: lr.position.clone().normalize(), ax2: hr.position.clone().normalize() };
     }
     this.kickMix = 0;
     // 大頭角色會自己把頭抬正：記下頭骨在站直時「朝上」的方向，之後每一格把它往世界的上方帶回去
@@ -1213,7 +1213,7 @@ class Fighter {
       case 'block':
         if (this.blockHit > 0) this.blockHit -= dt;
         if (this.blockHit > 0 && C.blockHit) drive('blockHit', (0.3 - this.blockHit) / 0.3 * dur('blockHit') * 0.5, 0.04);
-        else if (this.shieldArm) drive('idle', 0, 0.08);
+        else if (this.shieldArm && this.shield.visible) drive('idle', 0, 0.08);
         else if (S.holdBlock) drive('block', Math.min(1, this.stateT / 0.14) * dur('block') * S.holdBlock, 0.06);
         else this.play('block', true, 0.1);
         break;
@@ -1255,7 +1255,7 @@ class Fighter {
       this.pelLast.copy(pp);
     }
     if (this.shieldArm) {
-      this.blockMix += ((this.state === 'block' ? 1 : 0) - this.blockMix) * Math.min(1, dt * 14);
+      this.blockMix += ((this.state === 'block' && this.shield.visible ? 1 : 0) - this.blockMix) * Math.min(1, dt * 14);
       if (this.blockMix > 0.01) this.aimShield(this.blockMix);
     }
     if (this.swordArm) {
